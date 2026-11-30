@@ -12,7 +12,7 @@ namespace: hcloud-exporter
 # ---------------------------------------------------------------------------
 image:
   repository: ghcr.io/promhippie/hcloud-exporter
-  tag: "3.33.0@sha256:aa0bdddd96b5968fe4965e37b20415fee8e159a19656057bf7b63089a93591ce"
+  tag: "3.33.1@sha256:05cb8235d0a35dc5968a847550a6af9a42ca53adaa758bb138b75920d4ed933c"
 
 # The exporter's listen port, passed to it as HCLOUD_EXPORTER_WEB_ADDRESS.
 port: 9501
