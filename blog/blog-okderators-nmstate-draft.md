@@ -1315,3 +1315,23 @@ Soak 2026-11-25T12:31:52Z → 2026-11-26T12:31:52Z. Rollback until then: catalog
 ## 2026-11-26 — soak of the refreshed build passed
 
 24 h from 2026-11-25T12:31:52Z, posted on #43: CSV `kubernetes-nmstate-operator.v5.0.0-2026-11-24-184558` Succeeded, 3 NNCPs and NNCEs Available, 0 restarts in `openshift-nmstate` (operator, handler, webhook, metrics, console-plugin), nothing at `up==0`, and `br-ex.forwarding` 1/1/1 at T+25 h (operator-run sysctl read, 13:50Z). The rollback build `v5.0.0-2026-11-10-162515` and catalog `7c3867a3` can now be deleted from zot.
+
+## 2026-11-30 — #43–#46 merged, CI deployed, catalog PRs open
+
+The maintainers merged #43–#46 at 10:37Z. All four `Deploy NMState` runs passed (main 46401817079, release-4.22 46401773083, release-4.21 46401747972, release-4.20 46401722721). The bot opened catalog-index #75 (`release-5.0`: `kubernetes-nmstate-operator.v5.0.0-2026-11-30-103814`, `replaces: …v4.22.0-2025-12-14-152353`) and #74 (`release-4.22`: `…v4.22.0-2026-11-30-103757`, same `replaces`). The `release-4.21` and `release-4.20` runs opened no catalog PR, because `operator-deploy.yaml` on those branches has no `catalog-pr` job (on `main` it is gated by `inputs.update_catalog`). That matches the maintainers' answer on okd-operator-pipeline#31 (2026-11-17): only the latest release and candidate OKD catalogs are kept current, older ones are not updated, and users are expected to update their clusters. The 4.20 and 4.21 entries are a bug fix, not a refresh, though: the published heads there (and on 4.22, and the 4.22 bundle on `release-5.0`) carry the ImageStream, so the operator cannot be installed from those catalogs (catalog-index #45, closed unfixed; #47, open with several reporters). So they were opened by hand, as cert-manager 1.20 had been (#60/#61): draft #76 (`release-4.21`, commit 78f3391) and #77 (`release-4.20`, ab9c86f), from the fork.
+
+Method, with opm v1.74.0 darwin-arm64 (sha256 `0ce2671c…627f`, matching the release's `checksums.txt`). opm needs a containers `policy.json` to pull and the Mac has none, so it ran with `HOME` pointing at a scratch directory holding `{"default":[{"type":"insecureAcceptAnything"}]}`:
+
+```
+CHECK reproduce-head PASS kubernetes-nmstate-operator.v4.21.0-2026-05-05-165851 byte for byte
+CHECK bundle-name PASS kubernetes-nmstate-operator.v4.21.0-2026-11-30-103752
+  new kinds: ClusterServiceVersion CustomResourceDefinition | head kinds: ClusterServiceVersion CustomResourceDefinition ImageStream
+CHECK no-imagestream PASS new bundle has none
+CHECK negative-control PASS fails: not found in any channel entries
+CHECK opm-validate PASS release-4.21
+CHECK channel-head PASS kubernetes-nmstate-operator.v4.21.0-2026-11-30-103752
+```
+
+Same result on `release-4.20` (head `v4.20.0-2025-12-27-212436`). The first run passed two checks on empty output when every pull failed; the script now stops if a render is empty. Both PR bodies say "Part of #47", so the first merge does not close the issue.
+
+This cluster stays on the soaked zot build `v5.0.0-2026-11-24-184558` until #75 merges. Moving to `okderators` changes the CatalogSource, so it is a re-subscribe, not an OLM upgrade.

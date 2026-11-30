@@ -1088,3 +1088,13 @@ One number moved: `loki_discarded_samples_total{reason="rate_limited"}` went fro
 4. Per pod there: `operatorhubio-catalog` registry-server 4376 MiB against 2895, `community-operators` 2498 against 1748. Our `okd-test-*` catalogs are flat at ~110 MiB/day.
 
 So the extra volume comes from the cluster's upstream catalogs, not from the PR. The fix is the README TODO "Loki `infrastructure` tenant runs over its ingestion rate limit".
+
+## 2026-11-30 — #35–#38 merged; CI push fails on the new passthrough-gateway repo
+
+The maintainers merged #35–#38 at 10:37–10:38Z. All four `Deploy Cluster-Logging` runs (main 46401688954, release-4.22 46401947134, release-4.21 46401910439, release-4.20 46401874706) built every image and pushed seven of the eight: `log-file-metric-exporter`, `loki`, `loki-operator`, `lokistack-gateway`, `vector`, `opa-openshift`, and the operator. They failed on the one repository new in this rework:
+
+```
+Error: trying to reuse blob sha256:e58fff55… at destination: checking whether a blob … exists in quay.io/okderators/cluster-logging/passthrough-gateway: authentication required
+```
+
+This is the same class as OADP (issue #57) and GitOps on 2026-11-05: the CI robot has no write access to a repository that does not exist yet. The catalog job runs only after a successful push, so no catalog PRs were opened. The `fatal: not a git repository … modules/cluster-logging/vector` lines in the vector build are non-fatal (`git rev-parse` inside the build container). A comment on #57 is drafted. The maintainers create the repository and re-run the four runs.
