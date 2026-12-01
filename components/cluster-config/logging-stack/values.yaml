@@ -49,7 +49,7 @@ garage:
 # somewhere. This Job is that somewhere; it used to read an ObjectBucketClaim's
 # outputs instead, which is why it already exists and is proven.
 secretTranslator:
-  image: quay.io/openshift/origin-cli:5.0@sha256:9a76702b84f93b2c9627511422739614ce729dd19357774066d6face269621c2
+  image: quay.io/openshift/origin-cli:5.0@sha256:19ec193d2bf0651ce1d7f850395f51713fc7e90318d60286c66962a2cf970ac4
   destinationSecretName: loki-storage
 
 # LokiStack — 1x.pico is the smallest tier with HA replicas (the
