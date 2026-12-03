@@ -34,9 +34,9 @@ ansible/technitium/
    - **OS**: Raspberry Pi OS Lite, 64-bit (Bookworm). Same kernel family as the current pi-hole (`6.12.x`, `aarch64`).
    - **Hostname**: `dns-master` (matches the inventory key; web UI reachable at `http://dns-master:5380` from anywhere on the LAN that resolves it)
    - **Username**: `admin` (not the default `pi` — matches the inventory's `ansible_user`)
-   - **SSH**: enable, with public-key authentication. Paste `~/.ssh/vadz_key.pub` from the workstation as the authorized key.
+   - **SSH**: enable, with public-key authentication. Paste `~/.ssh/id_yk5c.pub` (one of the two YubiKey keys) as the authorized key. The base role then authorizes both YubiKey keys from `base_ssh_authorized_keys` in `group_vars/all.yml`, so either YubiKey works afterwards (each connection needs a touch). Until 2026-12-03 this step used `~/.ssh/vadz_key`, whose private half is gone; the two live boxes still carry it and `id_rsa`, which stay until removed deliberately.
    - **Locale/timezone**: as needed; the playbook sets `Europe/Warsaw` regardless.
-2. **First boot**: SSH should work directly with `ssh admin@<box-ip> -i ~/.ssh/vadz_key`. Sanity-check with `sudo -n true` (passwordless sudo expected on RPi imager's default; if not, store `ansible_become_password` in the vault — see step 7).
+2. **First boot**: SSH should work directly with `ssh admin@<box-ip>` (`~/.ssh/config` offers `id_yk5c`, then `id_yk5`). Sanity-check with `sudo -n true` (passwordless sudo expected on RPi imager's default; if not, store `ansible_become_password` in the vault — see step 7).
 3. **Static IP**: reserve the box's MAC at `192.168.1.12` on `gw.home.lab` (or whatever final IP it gets). For initial validation, bring it up on a temporary IP — the swap to `.12` happens at cutover.
 4. **Install Technitium** manually:
    ```

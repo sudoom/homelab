@@ -17,7 +17,10 @@ all:
     dns-master:
       ansible_host: 192.168.1.12                       # final IP — change to temp IP during bootstrap
       ansible_user: admin                              # operator-created user on RPi OS Lite (not the default `pi`)
-      ansible_ssh_private_key_file: ~/.ssh/vadz_key    # workstation-side key path; not committed
+      # No ansible_ssh_private_key_file: ssh uses ~/.ssh/config, which offers the
+      # YubiKey keys id_yk5c then id_yk5 (authorized by roles/base). Until the base
+      # role has run once with that change, connect with the old key:
+      #   -e ansible_ssh_private_key_file=~/.ssh/id_rsa
       ansible_python_interpreter: /usr/bin/python3
       technitium_role: primary
 
@@ -34,7 +37,6 @@ all:
     dns-slave:
       ansible_host: 192.168.1.13
       ansible_user: admin
-      ansible_ssh_private_key_file: ~/.ssh/vadz_key
       ansible_python_interpreter: /usr/bin/python3
       technitium_role: slave
       technitium_primary_host: 192.168.1.12

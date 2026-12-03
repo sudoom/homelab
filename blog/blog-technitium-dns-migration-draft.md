@@ -953,3 +953,23 @@ The repo-level `CLAUDE.md` and the README TODO list were trimmed on 2026-11-20. 
 - Ansible playbook lives at `ansible/technitium/` (all `ansible.builtin.*`, vault-encrypted secrets, run manually from a workstation). 2026-05-13 soak check: 19h continuous uptime, 0 errors/warns in journal, 270MiB RSS, load avg 0.05, all four DNS-path tests pass (auth / forwarder / blocklist / recursive). Pi-hole purge codified in the `base` role's `pihole-cleanup` block (apt purge `pihole-meta` + file:state=absent across the installer-managed paths + daemon-reload); applied to `dns-master` and verified 0 pi-hole packages / 0 paths remaining.
 - **`dns-slave` — SHIPPED 2026-08-26. DNS is no longer a single point of failure.** RPi 3B+ at `192.168.1.13` (chosen 2026-08-19 over the Zero 2W: no Ethernet, 512 MB, and a ~2026-12-04 ship date on what was then a SPOF). Debian 13 trixie / arm64, verified identical to `dns-master`. **Two mechanisms, one job each:** `roles/technitium-cluster` runs Technitium's **native Cluster** (v14) syncing settings/blocklists/apps/users/API-tokens; `roles/technitium-replication` does classic AXFR/IXFR for the two authoritative zones. They do not collide because zones only sync under clustering if added to the auto-created `cluster-catalog.home` zone, and they are not. Cluster domain `home` is **immutable** — `dns-master.home` / `dns-slave.home`.
 - [dns-master and dns-slave:] Both advertised in MikroTik DHCP.
+
+## 2026-12-03 — the monthly upgrade could not log in: SSH keys move to the YubiKeys
+
+`TechnitiumHostUpgradeDue` had fired for both boxes since 2026-11-26 (uptime over 30 days). The upgrade run failed before its first task:
+
+```
+fatal: [dns-slave]: UNREACHABLE! => {"msg": "... no such identity: /Users/vadzimdziadziulia-laptop/.ssh/vadz_key: No such file or directory\r\nadmin@192.168.1.13: Permission denied (publickey)."}
+```
+
+Both hosts in `inventory.yml` pointed at `~/.ssh/vadz_key`, and that private key no longer exists on the workstation (SSH moved to the YubiKey keys `id_yk5c`/`id_yk5` on 2026-11-16). Testing each remaining key against dns-slave: `id_yk5c` and `id_yk5` are refused (`Permission denied (publickey)`), `id_rsa` is accepted. So the box authorizes the old key plus `id_rsa`, and none of the keys SSH now offers by default.
+
+The change, in code as for everything on these boxes:
+
+- `group_vars/all.yml`: `base_ssh_authorized_keys` holds the two YubiKey public keys.
+- `roles/base`: three tasks (tag `ssh`) look up the ansible user's home with `getent`, ensure `~/.ssh` (0700), and add each key to `authorized_keys` (0600) with `lineinfile`. Additive only, so a run can never lock the operator out; removing `vadz_key` and `id_rsa` is a later, separate change once a YubiKey login works on both boxes.
+- `inventory.yml`: no `ansible_ssh_private_key_file`. `~/.ssh/config` offers `id_yk5c` then `id_yk5` to every host, so whichever YubiKey is plugged in works.
+
+Checked locally: `ansible-playbook -i inventory.yml base-only.yml --syntax-check` passes, the inventory no longer sets a key file for either host, and both committed key lines match the `.pub` files. The first run on dns-slave needs the old key (`-e ansible_ssh_private_key_file=~/.ssh/id_rsa`).
+
+dns-master is worse off: it refuses `id_rsa`, `id_yk5c` and `id_yk5` alike (`Permission denied (publickey)`, i.e. the server rejects each key before any signature is asked for). Its only authorized key is `vadz_key`, so nothing on the workstation can log in. Recovery is at the console: log in as `admin` and append `id_yk5c.pub` to `/home/admin/.ssh/authorized_keys` (or the same edit on the SD card's root partition from another Linux machine), then `base-only.yml --tags ssh --limit dns-master` adds the second key and records both in code. The slave keeps serving DNS meanwhile. The lesson: the boxes' only SSH credential lived on one workstation file that nobody checked when SSH moved to the YubiKeys; the base role now owns `authorized_keys`.

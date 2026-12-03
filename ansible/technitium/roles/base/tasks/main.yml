@@ -33,6 +33,38 @@
     validate: "visudo -cf %s"
   tags: [base, sudo]
 
+# ---- SSH keys for the ansible user -------------------------------------------
+# Adds each key in base_ssh_authorized_keys (group_vars/all.yml); never removes
+# one, so a run cannot lock the operator out. The home directory comes from
+# getent rather than an assumed /home/<user>.
+- name: Look up the ansible user's home directory
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ ansible_user }}"
+  tags: [base, ssh]
+
+- name: Ensure the ansible user's .ssh directory exists
+  ansible.builtin.file:
+    path: "{{ getent_passwd[ansible_user][4] }}/.ssh"
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: "0700"
+  tags: [base, ssh]
+
+- name: Authorize the operator's SSH keys
+  ansible.builtin.lineinfile:
+    path: "{{ getent_passwd[ansible_user][4] }}/.ssh/authorized_keys"
+    line: "{{ item }}"
+    create: true
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: "0600"
+  loop: "{{ base_ssh_authorized_keys }}"
+  loop_control:
+    label: "{{ item.split()[-1] }}"
+  tags: [base, ssh]
+
 - name: Check whether dhcpcd is in use
   ansible.builtin.stat:
     path: /etc/dhcpcd.conf

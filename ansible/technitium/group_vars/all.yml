@@ -212,3 +212,15 @@ technitium_cluster_node_ipaddresses:
 # node-to-node TLS, so the joining node cannot validate it against a public CA.
 # This is the vendor's own default path, not a shortcut.
 technitium_cluster_ignore_certificate_errors: true
+
+# ---- SSH access for the ansible user ----
+# Public keys the base role adds to ~{{ ansible_user }}/.ssh/authorized_keys.
+# Both are the operator's YubiKey (FIDO2) keys, the same pair ~/.ssh/config offers
+# to every host, so either key plugged in works and each connection needs a touch.
+# Added 2026-12-03: the boxes were set up with ~/.ssh/vadz_key, whose private half
+# no longer exists on the workstation. Additive only: the role never removes a key,
+# so dropping the old ones (vadz_key, id_rsa) is a separate, deliberate change
+# after a YubiKey login has been verified on both boxes.
+base_ssh_authorized_keys:
+  - "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIMJ1E6QCTOZKsf4fWBhazgT10hZ+fLM3p20tfLJaWlgVAAAABHNzaDo= yk5c"
+  - "sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTZAb3BlbnNzaC5jb20AAAAIbmlzdHAyNTYAAABBBJKgBVn0LZj3rPlRYPOi40zoTyecjR5Rr3BhUE6vPksX8VdB46c6+JURzJsOtSgQv6ogajmDaaMoe0SAM/EirmsAAAAEc3NoOg== yk5"
