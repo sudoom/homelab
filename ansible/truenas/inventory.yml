@@ -23,10 +23,11 @@ all:
       #   .10-.11 future node7-8 | .12 dns-master | .13 dns-slave | .25 truenas
       ansible_host: 192.168.1.25                       # frontnet/VLAN 5 mgmt (onboard 1G eno1)
       ansible_user: truenas_admin                      # install-time admin account; root SSH stays disabled
-      # NOTE: id_rsa, not vadz_key -- the TrueNAS admin account was set up with a
-      # different key than the Technitium boxes. Verified 2026-08-25. If you ever
-      # unify these, add vadz_key.pub to truenas_admin FIRST and confirm it
-      # authenticates before removing id_rsa, or the playbook loses its transport.
+      # NOTE: id_rsa -- the TrueNAS admin account was set up with a different key
+      # than the Technitium boxes (verified 2026-08-25). The Technitium boxes moved
+      # to the YubiKey keys id_yk5c/id_yk5 on 2026-12-03 (vadz_key's private half is
+      # gone). To unify, add both YubiKey public keys to truenas_admin FIRST and
+      # confirm a login before removing id_rsa, or the playbook loses its transport.
       ansible_ssh_private_key_file: ~/.ssh/id_rsa      # workstation-side key path; not committed
       ansible_python_interpreter: /usr/bin/python3
 
