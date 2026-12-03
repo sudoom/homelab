@@ -110,6 +110,8 @@ What it does:
 3. Re-run Technitium's upstream installer (in-place upgrade; preserves `/etc/dns/config/`)
 4. Post-checks: `dns.service` active + Technitium API responding
 
+Run it from `ansible/technitium/` in a real terminal (not Claude's `!` prefix): SSH uses the YubiKey keys, so each new connection asks for the key's passphrase and a touch. `ansible.cfg` here keeps one SSH connection open for 30 minutes (`ControlPersist=30m`), so a run asks once per host, plus once after the reboot. Load the key into the agent first (`ssh-add ~/.ssh/id_yk5c`) to type the passphrase only once. With the 60 s default, dns-master's 14-minute apt run on 2026-12-03 outlived the connection and the reboot task failed as UNREACHABLE.
+
 Expected DNS downtime: **~30 s if a reboot fires**, **~10 s if not** (the Technitium installer restarts the service). Once the secondary is in service (RPi 3B+, decided 2026-08-19 — see the README TODO), run `upgrade.yml` against the secondary first, verify it's healthy, then the primary — keeps the LAN's DNS answered throughout.
 
 Cadence: **monthly**, or on demand when a CVE for Technitium / glibc / kernel lands. The reminder is the `TechnitiumHostUpgradeDue` alert (`components/cluster-config/technitium-exporter/`): it is emailed once a node's Technitium has run 30 days without a restart, then weekly until this playbook has run. Last run: both nodes, 2026-10-27, 15.4 → 15.6.2 (dns-slave first; dns-master rebooted for its OS packages, 69 s out, then 11 s for the installer restart, while dns-slave answered throughout).

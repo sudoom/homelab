@@ -985,3 +985,13 @@ dns-slave : ok=14 changed=4 unreachable=0 failed=0
 ```
 
 Technitium's cluster page showed dns-slave back as Secondary/Connected, up since 13:30 local, both nodes on v15.6.2. The run also surfaced an ansible-core deprecation: `getent_passwd` used as a top-level injected fact (`INJECT_FACTS_AS_VARS`, removed in 2.24); the role now reads `ansible_facts.getent_passwd`. dns-master (up since 2026-10-27) turned out not to need the console: it accepts `~/.ssh/id_rsa_2`, a key that was not in `~/.ssh` when the keys were first listed. Same steps as the slave, with `-e ansible_ssh_private_key_file=~/.ssh/id_rsa_2`. The earlier conclusion that only `vadz_key` was authorized there was wrong: it was based on testing only the keys then on disk.
+
+dns-master's first upgrade run (2026-12-03, ~14:00 local) upgraded the packages (`changed` on both apt tasks) and then failed at the reboot task as UNREACHABLE:
+
+```
+sign_and_send_pubkey: signing failed for ED25519-SK ".../.ssh/id_yk5c": incorrect passphrase supplied to decrypt private key
+sign_and_send_pubkey: signing failed for ECDSA-SK ".../.ssh/id_yk5": device not found
+dns-master : ok=4 changed=2 unreachable=1 failed=0
+```
+
+The apt run took about 14 minutes, longer than Ansible's default `ControlPersist=60s`, so the reboot task needed a new SSH connection, and its YubiKey passphrase prompt went unanswered (`id_yk5`'s YubiKey was not plugged in). The reboot itself had fired: `uptime -s` reads `2026-12-03 14:04:15` and the running kernel is `6.18.65+rpt-rpi-v8`; what failed was the reconnect while waiting for the box to come back. (I first read it as "no reboot"; the second run's `reboot fired: False` with no `/var/run/reboot-required` is what pointed the other way.) Fix: `ansible/technitium/ansible.cfg` with `ssh_args = -C -o ControlMaster=auto -o ControlPersist=30m` (no other ansible.cfg exists on the workstation, so it replaces only built-in defaults; `ansible-config dump --only-changed` shows the new value). The rerun with the new config passed with no prompt problems: `apt upgrades applied: True`, `reboot fired: False` (nothing left to reboot for), `dns.service: active`, `Technitium API responding: True`, `dns-master : ok=13 changed=4 unreachable=0 failed=0 skipped=1`. Both boxes are now upgraded and reachable only with keys the role manages; removing `vadz_key`, `id_rsa` and `id_rsa_2` from them is the remaining, separate step.
