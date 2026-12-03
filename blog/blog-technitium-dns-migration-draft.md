@@ -973,3 +973,15 @@ The change, in code as for everything on these boxes:
 Checked locally: `ansible-playbook -i inventory.yml base-only.yml --syntax-check` passes, the inventory no longer sets a key file for either host, and both committed key lines match the `.pub` files. The first run on dns-slave needs the old key (`-e ansible_ssh_private_key_file=~/.ssh/id_rsa`).
 
 dns-master is worse off: it refuses `id_rsa`, `id_yk5c` and `id_yk5` alike (`Permission denied (publickey)`, i.e. the server rejects each key before any signature is asked for). Its only authorized key is `vadz_key`, so nothing on the workstation can log in. Recovery is at the console: log in as `admin` and append `id_yk5c.pub` to `/home/admin/.ssh/authorized_keys` (or the same edit on the SD card's root partition from another Linux machine), then `base-only.yml --tags ssh --limit dns-master` adds the second key and records both in code. The slave keeps serving DNS meanwhile. The lesson: the boxes' only SSH credential lived on one workstation file that nobody checked when SSH moved to the YubiKeys; the base role now owns `authorized_keys`.
+
+Result on dns-slave the same day: `base-only.yml --tags ssh --limit dns-slave -e ansible_ssh_private_key_file=~/.ssh/id_rsa` added both keys, and `ssh admin@192.168.1.13 true` then logged in with `id_yk5c` (PIN plus touch; it must run in a real terminal, because the `!` prefix has no TTY and the PIN prompt fails with "incorrect passphrase supplied to decrypt private key"). The upgrade with no key override:
+
+```
+apt upgrades applied: True
+reboot fired: True
+dns.service: active
+Technitium API responding: True
+dns-slave : ok=14 changed=4 unreachable=0 failed=0
+```
+
+Technitium's cluster page showed dns-slave back as Secondary/Connected, up since 13:30 local, both nodes on v15.6.2. The run also surfaced an ansible-core deprecation: `getent_passwd` used as a top-level injected fact (`INJECT_FACTS_AS_VARS`, removed in 2.24); the role now reads `ansible_facts.getent_passwd`. dns-master (up since 2026-10-27) turned out not to need the console: it accepts `~/.ssh/id_rsa_2`, a key that was not in `~/.ssh` when the keys were first listed. Same steps as the slave, with `-e ansible_ssh_private_key_file=~/.ssh/id_rsa_2`. The earlier conclusion that only `vadz_key` was authorized there was wrong: it was based on testing only the keys then on disk.

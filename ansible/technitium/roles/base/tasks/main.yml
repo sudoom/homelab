@@ -45,7 +45,7 @@
 
 - name: Ensure the ansible user's .ssh directory exists
   ansible.builtin.file:
-    path: "{{ getent_passwd[ansible_user][4] }}/.ssh"
+    path: "{{ ansible_facts.getent_passwd[ansible_user][4] }}/.ssh"
     state: directory
     owner: "{{ ansible_user }}"
     group: "{{ ansible_user }}"
@@ -54,7 +54,7 @@
 
 - name: Authorize the operator's SSH keys
   ansible.builtin.lineinfile:
-    path: "{{ getent_passwd[ansible_user][4] }}/.ssh/authorized_keys"
+    path: "{{ ansible_facts.getent_passwd[ansible_user][4] }}/.ssh/authorized_keys"
     line: "{{ item }}"
     create: true
     owner: "{{ ansible_user }}"
