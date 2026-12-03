@@ -1332,6 +1332,17 @@ CHECK opm-validate PASS release-4.21
 CHECK channel-head PASS kubernetes-nmstate-operator.v4.21.0-2026-11-30-103752
 ```
 
-Same result on `release-4.20` (head `v4.20.0-2025-12-27-212436`). The first run passed two checks on empty output when every pull failed; the script now stops if a render is empty. Both PR bodies say "Part of #47", so the first merge does not close the issue.
+Same result on `release-4.20` (head `v4.20.0-2025-12-27-212436`). The first run passed two checks on empty output when every pull failed; the script now stops if a render is empty. Both PR bodies say "Part of #47", so the first merge does not close the issue. The operator marked both ready for review the same day. Comments linking #74–#77 went on catalog-index #47 and pipeline #34. On pipeline #31 a compatibility table (catalog heads per branch against each OKD release) was posted, after the maintainers' 2026-11-17 answer covered only which catalogs get updates.
 
 This cluster stays on the soaked zot build `v5.0.0-2026-11-24-184558` until #75 merges. Moving to `okderators` changes the CatalogSource, so it is a re-subscribe, not an OLM upgrade.
+
+## 2026-11-30 — a compatibility matrix for the pipeline (#31)
+
+The maintainers' answer on #31 (only the latest and candidate catalogs are kept current) did not address the ask, a per-branch table of what each catalog ships. A reply with a hand-made table went on #31, then the table became a file: `COMPATIBILITY.md` plus `scripts/compatibility-matrix.sh` in the fork, branch `feature/compatibility-matrix` (first commit `f73f609`, pushed; no PR yet).
+
+The script reads the four `okderators-catalog-index` release branches with git, yq and jq (no opm), takes the head of each package's default channel, and marks:
+
+- ❌ `olm.maxOpenShiftVersion` below the branch's OKD release (5.0 counts as 4.23);
+- ⚠️ a package versioned like OKD releases (its head on some branch equals that branch's release) whose head was built for an older release. The operator asked for this one after seeing `cephcsi-operator` 4.21.0 in the 5.0 catalog.
+
+On the catalogs of 2026-11-30 (`release-5.0` 72eb5d9): none of the 20 OKD-versioned packages on `release-5.0` is a 5.0 build (catalog-index #62), and six heads are capped below 5.0: logging and Loki 6.3 (4.20), the descheduler 5.3, `odf-operator`, `odf-dependencies` and `okd-secondary-scheduler-operator` (4.22). The first run died silently under `set -euo pipefail`: a false `[ … ] && echo` as the last command of a piped `while` loop fails the pipeline; `if` fixes it.

@@ -718,3 +718,26 @@ The repo-level `CLAUDE.md` and the README TODO list were trimmed on 2026-11-20. 
 - **OKD 5.0 follow-ups — HOP 3 DONE 2026-11-10** (4.22.0-okd-scos.10 → 5.0.0-okd-scos.5 in 82 min, then scos.6 on 2026-11-11 in 105 min, Kube 1.36, 34/34 COs clean; update service Cincinnati `stable-5.0`; `blog/blog-okd-5.0-upgrade-draft.md`).
 - With defrag off, `etcdDatabaseHighFragmentationRatio` (warning; in-use/allocated < 0.5 with > 100 MiB in use) fires from about 16:35Z on 2026-11-10 and is **left firing on purpose, not silenced** (operator, 2026-11-10): the cost is free pages in the DB file, against an 8 GiB backend quota (`ETCD_QUOTA_BACKEND_BYTES`) with about 115 MiB in use; the daily read records `dbSize` per member, so growth stays visible. **Found 2026-11-11 in the source (cluster-etcd-operator `dc770522`, the commit scos.5 and scos.6 both ship):** the defrag controller reads the ConfigMap through an informer cache it does not wait for (`WithBareInformers(operatorClient.Informer())` only, and `starter.go` starts the informers and the controllers with no cache-sync wait in between), so its first sync after an etcd-operator restart can miss the ConfigMap and defragment one member that is at ≥ 45% fragmentation, as all three are now (the alert means > 50%).
 - (b) **Done 2026-11-11: `5.0.0-okd-scos.6`** (105 min; `blog/blog-okd-5.0-upgrade-draft.md`), **then `5.0.0-okd-scos.8` on 2026-11-20** (77 min, no ALERT, `verify.sh` PASS on the second run).
+
+## 2026-12-03 — OKD 5.1 announced for stable: what blocks it here
+
+The OKD community announced that 5.1 has branched and will become the stable release in `5-scos-stable`; 5.0 clusters can upgrade once the upgrade edge is published, and 5.2 early candidates follow. No date was given.
+
+Read-only check of this cluster (still `5.0.0-okd-scos.8`; `5.0.0-okd-scos.9` offered, not applied):
+
+```
+$ oc get clusterversion version -o jsonpath='{range .status.conditions[?(@.type=="Upgradeable")]}{.reason}: {.message}{end}'
+RiskNameNotCompatibleWithReasonProperty: ClusterServiceVersions blocking minor version upgrades to 5.1 or higher:
+- maximum supported OCP version for openshift-kube-descheduler-operator/clusterkubedescheduleroperator.v5.4.0-2026-11-03-074110 is 5.0
+```
+
+`olm.maxOpenShiftVersion` from each installed CSV's `olm.properties` annotation: only the descheduler test build declares one (4.23, i.e. 5.0). cert-manager 1.21, CNPG 1.30.2, logging and Loki 6.6.0, GitOps 1.22, grafana-operator 5.26, NMState 5.0.0 and OADP 1.6.0 declare none.
+
+What this means for the hop:
+
+- The descheduler is the one hard blocker. Bot PR catalog-index #72 adds 5.4 capped at 5.1; after it merges the Subscription moves back to `okderators`.
+- cert-manager 1.21 covers Kubernetes 1.33–1.36. If 5.1 brings 1.37 (the pattern so far; not confirmed), it runs out of matrix, as 1.20 did on 5.0.
+- okd#2384 (etcd members diverging after automatic defrag) has no fix in scos.9: cluster-etcd-operator and etcd are only "rebuilt without code change" there. The 5.1 changelog needs the same read.
+- `okd-operator-pipeline` and `okderators-catalog-index` have no 5.1 branch yet. Under the maintainers' policy (pipeline #31: only the latest release and candidate catalogs are kept current), `release-5.0` stops being updated once 5.1 is stable, so the open `release-5.0` catalog PRs (#72 descheduler, #73 cert-manager 1.21, #75 NMState) may not merge after that. After the hop the `okderators` CatalogSource needs a 5.1 catalog image, and the operators on zot test catalogs stay there until the 5.1 catalog carries them.
+
+Also from today: scos.9's release page lists only the new versions (Kubernetes 1.36.6, kernel `6.12.0-281.el10`, CentOS Stream CoreOS `10.0.20261110-0`), and the nodes on scos.8 already run exactly those, so scos.9 changes no node OS, kernel or kubelet. I first read them as bumps; compare against `oc get nodes -o jsonpath='{..nodeInfo}'` before calling a release-page version a change.
