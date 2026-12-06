@@ -2,7 +2,7 @@ namespace: homelab-tls-probe
 
 image:
   repository: quay.io/prometheus/blackbox-exporter
-  tag: v0.29.1
+  tag: v0.30.0
 
 port: 9115
 
