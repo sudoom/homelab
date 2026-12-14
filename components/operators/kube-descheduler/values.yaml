@@ -4,7 +4,7 @@ namespace: openshift-kube-descheduler-operator
 
 subscription:
   channel: alpha
-  source: okd-test-descheduler
+  source: okderators
   sourceNamespace: openshift-marketplace
   # Manual like the other okderators subscriptions (see templates/operator.yaml).
   installPlanApproval: Manual
