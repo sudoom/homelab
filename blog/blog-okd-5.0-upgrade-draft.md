@@ -741,3 +741,19 @@ What this means for the hop:
 - `okd-operator-pipeline` and `okderators-catalog-index` have no 5.1 branch yet. Under the maintainers' policy (pipeline #31: only the latest release and candidate catalogs are kept current), `release-5.0` stops being updated once 5.1 is stable, so the open `release-5.0` catalog PRs (#72 descheduler, #73 cert-manager 1.21, #75 NMState) may not merge after that. After the hop the `okderators` CatalogSource needs a 5.1 catalog image, and the operators on zot test catalogs stay there until the 5.1 catalog carries them.
 
 Also from today: scos.9's release page lists only the new versions (Kubernetes 1.36.6, kernel `6.12.0-281.el10`, CentOS Stream CoreOS `10.0.20261110-0`), and the nodes on scos.8 already run exactly those, so scos.9 changes no node OS, kernel or kubelet. I first read them as bumps; compare against `oc get nodes -o jsonpath='{..nodeInfo}'` before calling a release-page version a change.
+
+## 2026-12-12 — 5.1 still not out; scos.10 offered
+
+5.1 has no stable build yet. `gh release list -R okd-project/okd` shows `5.1.0-okd-scos.ec.8` (2026-12-08, prerelease) as the newest 5.1 tag, and neither `okd-operator-pipeline` nor `okderators-catalog-index` has a 5.1 branch. The ec.8 release body lists `kubernetes 1.37.3`, which confirms the 1.37 bump: cert-manager 1.21 (Kube 1.33–1.36) runs out of matrix on 5.1.
+
+The blocker list from 2026-12-03 is unchanged. OLM still reports one CSV blocking 5.1:
+
+```
+$ oc get clusterversion version -o jsonpath='{range .status.conditions[?(@.type=="Upgradeable")]}{.reason}: {.message}{"\n"}{end}'
+RiskNameNotCompatibleWithReasonProperty: ClusterServiceVersions blocking minor version upgrades to 5.1 or higher:
+- maximum supported OCP version for openshift-kube-descheduler-operator/clusterkubedescheduleroperator.v5.4.0-2026-11-03-074110 is 5.0
+```
+
+catalog-index #72 (the descheduler fix) is still open.
+
+On 5.0, `5.0.0-okd-scos.10` (2026-12-08) is offered next to scos.9. Its changelog from scos.8 again lists cluster-etcd-operator and etcd under "Rebuilt images without code change", so okd#2384 is not fixed and defrag stays off. It moves CentOS Stream CoreOS 10.0.20261110-0 → 10.0.20261125-0, keeps Kubernetes 1.36.6, carries the MCO fix "on-prem: redispatch API VIP connections away from unreachable masters" (OCPBUGS-136430), and turns the `OLMLifecycleAndCompatibility` feature gate on by default. The "Success" for upgrades from scos.8 links to an `installer-launch-aws-modern` job, not an upgrade job, so that path is not verified by it. Applying it is the operator's call.
