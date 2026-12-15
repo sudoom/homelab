@@ -24,7 +24,9 @@ metadata:
     argocd.argoproj.io/sync-wave: "1"
 spec:
   channel: {{ .Values.channel }}
-  installPlanApproval: Manual
+  # Automatic since 2026-12-15 (operator): patch/minor upgrades from operatorhubio-catalog install unsupervised;
+  # a CNPG operator upgrade rolls the instance manager in every Postgres cluster (switchover per cluster).
+  installPlanApproval: Automatic
   name: cloudnative-pg
   source: {{ .Values.source }}
   sourceNamespace: {{ .Values.sourceNamespace }}

@@ -1473,3 +1473,7 @@ done: 2 pruned, dryRun=false
 Both totals clear the floor of 7, which is the check the origin-cli plan asked for (a wrong `backup` resolution would have printed 0 and still completed).
 
 Reading that log showed a gap that predates it: `homebox-postgres` has a daily `volumeSnapshot` ScheduledBackup (05:00) but was never in `values.clusters`, so nothing pruned it. It held 33 scheduled snapshot backups, the oldest from 2026-10-24, 26 of them past the 7-day cutoff. Added `homebox/homebox-postgres` to `values.clusters` (one more Role + RoleBinding, in `homebox` only). The first run after the sync prunes about 26 RBD snapshots of a small volume in one go, then 1 a day like the others. The 05:00 backup finishes well before the 05:30 run.
+
+## 2026-12-15 — CNPG and grafana-operator Subscriptions back to Automatic
+
+Operator decision: `installPlanApproval: Automatic` for `cnpg-system/cloudnative-pg` (`operatorhubio-catalog`, `stable-v1`) and `grafana/grafana-operator` (`community-operators`, `v5`), after a month on Manual (since 2026-11-10, when every Subscription went Manual). The okderators and test-catalog Subscriptions stay Manual. Trade-off accepted: a new CNPG operator version installs unsupervised and rolls the instance manager in every Postgres cluster (media, immich, homebox; 2 instances each, so a switchover per cluster), at whatever hour the catalog poll (24 h) picks it up. At the switch, CNPG had InstallPlan `install-dqxxh` pending for `cloudnative-pg.v1.30.3` (from v1.30.2); grafana-operator was at its head, v5.26.0.
