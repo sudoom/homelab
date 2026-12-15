@@ -1029,3 +1029,46 @@ The repo-level `CLAUDE.md` and the README TODO list were trimmed on 2026-11-20. 
 ## 2026-11-24 — #49 and #50 merged
 
 A maintainer merged #50 (`main`, 16:54:29Z) and #49 (`release-4.22`, 16:55:05Z). Both `Deploy Kube-Descheduler` runs passed (45442551814, 45442668671) and the bot opened okderators-catalog-index #72 (`release-5.0`) and #71 (`release-4.22`). #72 adds `clusterkubedescheduleroperator.v5.4.0-2026-11-24-165454` with `replaces: clusterkubedescheduleroperator.v5.3.0-2026-10-12-113655` and `olm.maxOpenShiftVersion: "5.1"`. Once it merges, the cluster can leave `okd-test-descheduler` (cap 4.23) by re-subscribing, which clears the `Upgradeable=False` contribution from the descheduler. Nothing posted.
+
+## 2026-12-14 — back on okderators: the official 5.4 build, by re-subscribe
+
+catalog-index #71 (`release-4.22`) and #72 (`release-5.0`) merged on 2026-12-14; the production catalog builds finished at 10:47Z, and the cluster's `okderators` packagemanifest offered `clusterkubedescheduleroperator.v5.4.0-2026-11-24-165454` in `alpha` (`olm.maxOpenShiftVersion` 5.1).
+
+**First try: a source switch only (`93d6264`).** `subscription.source: okderators` in `values.yaml`, pushed. The Subscription followed, stayed `AtLatestKnown` on the test CSV, and catalog-operator logged `no subscriptions were updated` for 20 minutes. The reason is in the catalog file, not the packagemanifest:
+
+```
+schema: olm.channel
+name: alpha
+entries:
+  - name: clusterkubedescheduleroperator.v5.3.0-2026-10-12-113655
+  - name: clusterkubedescheduleroperator.v5.4.0-2026-11-24-165454
+    replaces: clusterkubedescheduleroperator.v5.3.0-2026-10-12-113655
+```
+
+The CSV's own `olm.skipRange` annotation (`>=5.0.0 <5.4.0-2026-11-24-165454`) would cover the test build, but a file-based catalog takes its edges from the channel entries, and this one only `replaces` 5.3.0. The test CSV `v5.4.0-2026-11-03-074110` is not in the graph. (The README TODO already said the move would be a re-subscribe; I read the packagemanifest instead and expected an in-place upgrade.) The same holds for cert-manager 1.21 (`replaces` 1.20.0 only) and NMState 5.0 (`replaces` 4.22.0 only).
+
+**Re-subscribe.** Plan reviewed by Opus before it ran; the review changed the delete order to CSV first, because ArgoCD selfHeal recreates a deleted Subscription within seconds and should meet an empty namespace. Pre-checks: bundle `quay.io/okderators/kube-descheduler/operator-bundle:5.4.0-2026-11-24-165454` and both relatedImages present on quay (`skopeo inspect --raw`); the operand's RBAC (`openshift-descheduler-operand` ClusterRoleBindings) owned by `KubeDescheduler/cluster`, not OLM; no webhook or APIService in the CSV; the test catalog still resolving as the rollback path. Sequence (UTC), every mutation run by the operator:
+
+1. 17:45Z `oc -n openshift-kube-descheduler-operator delete csv clusterkubedescheduleroperator.v5.4.0-2026-11-03-074110 && oc -n openshift-kube-descheduler-operator delete subscription cluster-kube-descheduler-operator`. ArgoCD recreated the Subscription at 17:45:41Z on `okderators`; the operand Deployment kept running.
+2. InstallPlan `install-4z4pv`, `RequiresApproval`, CSV `v5.4.0-2026-11-24-165454`: the CSV, the existing CRD `kubedeschedulers.operator.openshift.io`, SA `openshift-descheduler`, one Role, RoleBinding, ClusterRole and ClusterRoleBinding. No ResolutionFailed.
+3. Operator approved it. InstallPlan Complete, CSV `Succeeded` by 17:47:34Z, Subscription `AtLatestKnown` on the new CSV. Operator pod on `quay.io/okderators/kube-descheduler/operator@sha256:edba2f44…`.
+4. The new operator waited for the old pod's leader lease and acquired it at 17:50:38Z; the operand rolled at 17:50:39Z onto `quay.io/okderators/kube-descheduler/descheduler@sha256:35be4322…` (`RELATED_IMAGE_OPERAND_IMAGE`), Ready, 0 restarts.
+
+Checks: `KubeDescheduler/cluster` unchanged (generation 3, Automatic, `AffinityAndTaints` + `LongLifecycle`), no Degraded condition; NetworkPolicy `descheduler-operand` and ServiceMonitor `kube-descheduler` present; app `kube-descheduler-operator` Synced/Healthy; first cycle on the new image at 17:51:04Z without error (0 evictions, LowNodeUtilization 2 overutilized nodes as usual). `oc get co operator-lifecycle-manager` reads `Upgradeable=True` and ClusterVersion no longer carries the `Upgradeable=False` condition: the 5.1 block is gone.
+
+Left: the eviction check (`tests/descheduler-5.4-check/`), the operator's alert read and the PromQL `up` of the operand target, then after the soak the removal of `descheduler-test-catalog` and of the zot test images.
+
+## 2026-12-15 — soak and eviction check on the official build; test catalog removed
+
+Overnight on `v5.4.0-2026-11-24-165454`: operator and operand 0 restarts; the operand rolled once at 23:27Z (the Monday window roll, expected); every hourly cycle logged `totalEvicted=0` without error; OLM `Upgradeable=True`. The operator's Alertmanager read at ~08:10Z: no `PrometheusOperatorRejectedResources`, `ClusterNotUpgradeable` gone; the rest the standing known set (etcd fragmentation with defrag off, the CNPG primary PDBs, `KubeCPUOvercommit`, `UpdateAvailable`, samples/insights, `Watchdog`).
+
+Eviction check (`tests/descheduler-5.4-check/`, every mutation by the operator): namespace and `anchor` applied 07:59Z (anchor on node6), `victim` beside it on node6, then `oc -n descheduler-check label pod anchor-6c5785f954-swx86 drill=anchor`. The 08:27Z cycle:
+
+```
+I1215 08:27:09.461469  1 evictions.go:609] "Evicted pod" pod="descheduler-check/victim-66b695bdbb-f5n8h" reason="" strategy="RemovePodsViolatingInterPodAntiAffinity" node="node6.okd.sudops.pl" profile="AffinityAndTaints"
+I1215 08:27:09.467923  1 descheduler.go:252] "Number of evictions/requests" totalEvicted=1 evictionRequests=0
+```
+
+The replacement `victim-66b695bdbb-7p599` came up on node5; `anchor` stayed. PASS, the same result as on the test build. Namespace deleted by the operator afterwards.
+
+Then the test catalog left: the `descheduler-test-catalog` entry in `bootstrap/root-app/values.yaml` and the chart `components/operators/descheduler-test-catalog/` deleted (root-app render 54 → 53 Applications); ArgoCD removes the Application and, through its resources finalizer, the CatalogSource `okd-test-descheduler`. Left: the operator deletes the `okd-test/kube-descheduler*` repositories from zot.

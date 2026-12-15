@@ -1,10 +1,12 @@
 # kube-descheduler
 
-The Kube Descheduler Operator, with the `KubeDescheduler/cluster` CR that runs it. It comes from `okderators` (5.4, published
-2026-12-14 by catalog-index #72; cap 5.1). From 2026-11-04 to the switch it came from our 5.4 test catalog
-`okd-test-descheduler`, before that from `okderators` (5.3.0).
-Installed CSV: `clusterkubedescheduleroperator.v5.4.0-2026-11-03-074110` until the InstallPlan to
-`clusterkubedescheduleroperator.v5.4.0-2026-11-24-165454` is approved (its `olm.skipRange` `>=5.0.0 <5.4.0-2026-11-24-165454` covers the test build).
+The Kube Descheduler Operator, with the `KubeDescheduler/cluster` CR that runs it. It comes from `okderators`
+(5.4, catalog-index #72, cap 5.1) since 2026-12-14. From 2026-11-04 to 2026-12-14 it came from our 5.4 test catalog
+`okd-test-descheduler`, before that from `okderators` (5.3.0). Installed CSV: `clusterkubedescheduleroperator.v5.4.0-2026-11-24-165454`.
+
+The move off the test build was a re-subscribe, not an upgrade: the `release-5.0` channel entry only `replaces` v5.3.0
+and has no `skipRange` (the CSV's `olm.skipRange` annotation does not count in a file-based catalog), so the test CSV
+had no upgrade edge. The soak and the eviction check passed on 2026-12-15, and the test catalog was removed that day.
 
 ## What it installs
 
@@ -23,7 +25,7 @@ It never evicts pods in `openshift-*`, `kube-system` or `hypershift`. Pods with 
 
 The operator replaces in place and keeps the CR. The `replaces` edge in the catalog drives it, not `startingCSV`.
 
-1. Change `subscription.source` in `values.yaml` to the catalog that carries the new build (for the 5.4 test build: `okd-test-descheduler`, `components/operators/descheduler-test-catalog/`), commit to `master`, push.
+1. Change `subscription.source` in `values.yaml` to the catalog that carries the new build (a test build needs its own CatalogSource chart first, as `descheduler-test-catalog` was from 2026-11-04 to 2026-12-15; a build that is not in the current CSV's `replaces` chain needs a re-subscribe instead, see the blog draft 2026-12-14), commit to `master`, push.
 2. Read the InstallPlan, then approve it. Needs the operator's approval (prompt):
 
 ```
