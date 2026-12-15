@@ -1,8 +1,9 @@
 namespace: cert-manager-operator
 channel: alpha
-# okd-test-cert-manager = our okderators 1.21 test build (components/operators/cert-manager-test-catalog/),
-# since 2026-11-22, until okderators publishes 1.21; okderators (1.20) before. See README.md.
-source: okd-test-cert-manager
+# okderators: the official 1.21 build (catalog-index #73, 2026-12-14). From 2026-11-22 to the switch our
+# 1.21 test build from okd-test-cert-manager (components/operators/cert-manager-test-catalog/). The
+# switch is a re-subscribe: the test CSV is outside the channel's replaces chain. See README.md.
+source: okderators
 sourceNamespace: openshift-marketplace
 # Unset by default and then rendered nowhere. Set it only for the rollback in README.md;
 # OLM ignores it while a CSV from this Subscription is installed.
