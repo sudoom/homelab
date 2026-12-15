@@ -1,11 +1,13 @@
 # cert-manager-operator
 
-The cert-manager Operator through OLM, with the `CertManager/cluster` CR that configures its operand. Since 2026-11-22
-the Subscription reads our okderators 1.21 test catalog `okd-test-cert-manager`
-(`components/operators/cert-manager-test-catalog/`, CSV `cert-manager-operator.v1.21.0-2026-11-21-163714`), until
-okderators publishes 1.21; before that `okderators` (CSV `cert-manager-operator.v1.20.0-2026-10-22-132146`,
-cert-manager v1.20.4). Why: 1.20 supports Kube 1.32–1.35 and the cluster runs Kube 1.36 since the OKD 5.0 hop; 1.21
-supports 1.33–1.36. Record: `blog/blog-okderators-cert-manager-draft.md`.
+The cert-manager Operator through OLM, with the `CertManager/cluster` CR that configures its operand. Since 2026-12-15
+the Subscription reads `okderators` (CSV `cert-manager-operator.v1.21.0-2026-11-24-165354`, catalog-index #73). From
+2026-11-22 to then it read our 1.21 test catalog `okd-test-cert-manager` (`components/operators/cert-manager-test-catalog/`,
+CSV `cert-manager-operator.v1.21.0-2026-11-21-163714`, built from the same commits), and before that `okderators`
+1.20 (CSV `cert-manager-operator.v1.20.0-2026-10-22-132146`, cert-manager v1.20.4). Why 1.21: 1.20 supports Kube
+1.32–1.35 and the cluster runs Kube 1.36 since the OKD 5.0 hop; 1.21 supports 1.33–1.36. The move off the test build
+was a re-subscribe (the official entry only `replaces` 1.20.0, so the test CSV had no upgrade edge): CSV deleted
+first, then the Subscription, ArgoCD recreated it, one Manual InstallPlan. Record: `blog/blog-okderators-cert-manager-draft.md`.
 
 ## What it installs
 
@@ -73,8 +75,8 @@ oc -n openshift-gitops patch application cert-manager-operator --type merge -p '
 3. Remove the 1.21 operator (the operand Deployments stay and keep issuing):
 
 ```
+oc -n cert-manager-operator delete csv cert-manager-operator.v1.21.0-2026-11-24-165354
 oc -n cert-manager-operator delete subscription cert-manager-operator
-oc -n cert-manager-operator delete csv cert-manager-operator.v1.21.0-2026-11-21-163714
 ```
 
    Read `ocr -n cert-manager get deploy` (cert-manager, -cainjector, -webhook still Ready), `ocr get certmanager cluster`

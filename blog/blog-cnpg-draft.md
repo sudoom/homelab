@@ -1477,3 +1477,17 @@ Reading that log showed a gap that predates it: `homebox-postgres` has a daily `
 ## 2026-12-15 — CNPG and grafana-operator Subscriptions back to Automatic
 
 Operator decision: `installPlanApproval: Automatic` for `cnpg-system/cloudnative-pg` (`operatorhubio-catalog`, `stable-v1`) and `grafana/grafana-operator` (`community-operators`, `v5`), after a month on Manual (since 2026-11-10, when every Subscription went Manual). The okderators and test-catalog Subscriptions stay Manual. Trade-off accepted: a new CNPG operator version installs unsupervised and rolls the instance manager in every Postgres cluster (media, immich, homebox; 2 instances each, so a switchover per cluster), at whatever hour the catalog poll (24 h) picks it up. At the switch, CNPG had InstallPlan `install-dqxxh` pending for `cloudnative-pg.v1.30.3` (from v1.30.2); grafana-operator was at its head, v5.26.0.
+
+### 2026-12-15 09:20–09:32Z — first rolls on Automatic: 1.30.3, then 1.31.0, by switchover
+
+The pending `install-dqxxh` (`cloudnative-pg.v1.30.3`) was not approved by the Manual → Automatic switch itself: the Subscription read `Automatic` from 09:20:42Z and the InstallPlan stayed `approved=false`. The operator approved it at ~09:22:50Z. Then OLM, now on Automatic, found `cloudnative-pg.v1.31.0` in `stable-v1` and installed it unprompted (`install-vfbdn`; new operator pod 09:30:24Z, CSV `InstallSucceeded`). **Automatic on `stable-v1` follows minor releases, not just patches.** 1.31.0 lists Kubernetes 1.35–1.37 (cluster: 1.36), `minKubeVersion` 1.31.0. Notable in its notes: `automountServiceAccountToken: false` on instance Pods, the status port TLS-only, ECDSA P-384 default certificates for new clusters, a switchover now waits for the candidate to reach the LSN the old primary published.
+
+Both rolls used `primaryUpdateMethod: switchover` (set 2026-11-19), the first operator upgrades since. Per cluster, read every 15 s (`currentPrimary`, pod start times) and from events:
+
+| | 1.30.3 | 1.31.0 |
+|---|---|---|
+| media | replica `-1` restarted 09:26:28 → switchover to `-1` by 09:27:24 → old primary `-3` upgraded | `-3` (replica) recreated 09:30:28 → switchover back to `-3` ~09:31:20 → `-1` recreated 09:31:43 |
+| immich | `-1` 09:26:27 → switchover to `-1` by 09:27:24 | `-2` 09:30:26 → switchover back to `-2` ~09:31:20 → `-1` 09:31:35 |
+| homebox | `-1` 09:26:28 → switchover to `-1` by 09:27:40 | `-2` 09:30:27 → switchover back to `-2` 09:30:57 → `-1` 09:31:25 |
+
+Operator log at 09:30:57Z: `The primary needs to be restarted, we'll trigger a switchover to do that`. Events: `Switchover … Initiating switchover to homebox-postgres-2 to upgrade homebox-postgres-1`. Four primary handovers per cluster in about five minutes, against one ~3-minute in-place primary restart per cluster on 2026-11-19. The primaries ended on the same pods as before (`media-postgres-3`, `immich-postgres-2`, `homebox-postgres-2`), which made a start/end comparison look like "no switchover"; the 15 s watch shows both. All three `Cluster in healthy state` by 09:32:15Z, 2/2 ready, `ContinuousArchiving=True` on all three afterwards; 55/55 apps Synced/Healthy, no pod outside Running.
