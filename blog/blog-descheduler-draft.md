@@ -1072,3 +1072,12 @@ I1215 08:27:09.467923  1 descheduler.go:252] "Number of evictions/requests" tota
 The replacement `victim-66b695bdbb-7p599` came up on node5; `anchor` stayed. PASS, the same result as on the test build. Namespace deleted by the operator afterwards.
 
 Then the test catalog left: the `descheduler-test-catalog` entry in `bootstrap/root-app/values.yaml` and the chart `components/operators/descheduler-test-catalog/` deleted (root-app render 54 → 53 Applications); ArgoCD removes the Application and, through its resources finalizer, the CatalogSource `okd-test-descheduler`. Left: the operator deletes the `okd-test/kube-descheduler*` repositories from zot.
+
+zot cleanup the same day, operator-run, by digest (list built read-only with `skopeo inspect --raw` per tag; no pod used any of them):
+
+```
+while read -r ref; do skopeo delete "docker://$ref" && echo "deleted $ref" || echo "FAILED $ref"; done < /tmp/zot-delete-descheduler.txt | grep -c '^deleted'
+# 7
+```
+
+`okd-test/kube-descheduler/{operator,descheduler,operator-bundle}` at `5.4.0-2026-11-03-074110` and `-080630` (6), and `okd-test/descheduler-catalog:2026-11-03-083443` (`f0b730d3…`). Blobs go at zot's next GC. The descheduler work is closed.
