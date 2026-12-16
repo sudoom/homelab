@@ -1346,3 +1346,32 @@ The script reads the four `okderators-catalog-index` release branches with git, 
 - ⚠️ a package versioned like OKD releases (its head on some branch equals that branch's release) whose head was built for an older release. The operator asked for this one after seeing `cephcsi-operator` 4.21.0 in the 5.0 catalog.
 
 On the catalogs of 2026-11-30 (`release-5.0` 72eb5d9): none of the 20 OKD-versioned packages on `release-5.0` is a 5.0 build (catalog-index #62), and six heads are capped below 5.0: logging and Loki 6.3 (4.20), the descheduler 5.3, `odf-operator`, `odf-dependencies` and `okd-secondary-scheduler-operator` (4.22). The first run died silently under `set -euo pipefail`: a false `[ … ] && echo` as the last command of a piped `while` loop fails the pipeline; `if` fixes it.
+
+## 2026-12-16 — re-subscribe to the official okderators 5.0 build
+
+catalog-index #75 (merged 2026-12-14) put `kubernetes-nmstate-operator.v5.0.0-2026-11-30-103814` on okderators `release-5.0`. Its channel entry only `replaces` `v4.22.0-2025-12-14-152353`; our test CSV `v5.0.0-2026-11-24-184558` is not in the chain and FBC ignores the CSV's `olm.skipRange`, so OLM offers no upgrade. Same re-subscribe as the descheduler (12-14) and cert-manager (12-15): CSV first, then the Subscription, ArgoCD recreates it.
+
+What was checked before (read-only):
+
+- Source: pipeline `main` `nmstate/` tree `2077fa36` equals the tree of our test build's branch commit `93f2f38` (gitlinks operator `5f4a6d0`, console-plugin `ddc329a`). Only build time (11-30 vs 11-24) and registry differ.
+- The FBC bundle entry carries the CSV and one CRD (`nmstates.nmstate.io`) as `olm.bundle.object`. CSV diff against the installed one, image refs and version strings normalised: identical except an API-server-defaulted `protocol: TCP`. CRD spec identical to live.
+- Ownership: the CSV owns only Deployment/SA `nmstate-operator` and one ClusterRole/CRB (plus the OperatorCondition's Role/RoleBinding). Everything the nodes depend on (handler DaemonSet, webhook, metrics, console plugin, RBAC, NetworkPolicies, MWC, VAP, ConsolePlugin) is owned by `NMState/nmstate`, so the CSV delete leaves it running. The other three CRDs carry `olm.managed` labels from the v0.87 days but belong to no CSV; the operator applies them itself.
+- The MWC on this build has three webhooks, all `failurePolicy: Ignore` (the chart README's "two with Fail" was stale).
+- Images on quay, amd64: operator `bf140aff…`, handler `8403091b…`, console-plugin `bfc1b7f2…`, bundle `5.0.0-2026-11-30-103814`. Rollback images in zot (`f2ec3364…`, `91e95d2f…`, `bca19cf9…`) checked by digest.
+
+Plan reviewed by Opus before the run; it added the `/25` route (`192.168.10.128/25 via ceph-shim`, table 254) and the unused NIC to the before/after network-state baseline, a live 5 s watch during the handler roll with the emergency stop typed out, and a check that the old operator Deployment is gone before approval.
+
+Sequence (UTC), every mutation by the operator:
+
+1. Pre-flight 11:33Z: nodes Ready, MCP master updated, only the three structural CNPG primary PDBs at 0, CNPG archiving True ×3, Ceph only `BLUESTORE_SLOW_OP_ALERT` + muted, OSDs 3/3, PGs 129/129 clean, NNCP/NNCE Available gen 3; `br-ex.forwarding` 1/1/1.
+2. `34c890d` `source: okderators`, `startingCSV: …v5.0.0-2026-11-30-103814`; the Subscription followed at 11:41Z and stayed `AtLatestKnown` on the test CSV.
+3. ~12:51:40Z `oc -n openshift-nmstate delete csv kubernetes-nmstate-operator.v5.0.0-2026-11-24-184558 && oc -n openshift-nmstate delete subscription kubernetes-nmstate-operator`. ArgoCD recreated the Subscription at 12:51:42Z. Handlers, webhook and NNCEs untouched; Deployment `nmstate-operator` NotFound.
+4. InstallPlan `install-qrv2c`: only `…v5.0.0-2026-11-30-103814`; steps CSV, CRD `nmstates`, SA, ClusterRole, ClusterRoleBinding. CSV and CRD from the bundle unpack ConfigMap identical to the FBC copies (`diff` exit 0). Approved.
+5. Operator pod 12:57:27Z; CSV `Succeeded` 12:58:11Z. The operand rolled at once (no leader-lease wait, the old pod had been gone for minutes): webhook, metrics, console plugin 12:58:00Z; handler node6 12:58:00Z (pulled, Ready 12:58:44Z), node5 12:58:44Z, node4 12:58:52Z, all three Ready on `8403091b` at 12:59:17Z. Each new handler re-applied its node's NNCP: NNCEs went Progressing (node5/node6 12:58:55Z, node4 12:59:22Z) and were all Available again at 12:59:44Z.
+6. The 5 s watch (12:53–13:04Z) saw OSDs 3/3 and PGs 129/129 clean throughout, no NNCE `Failing`.
+
+Checks after: Subscription `AtLatestKnown` on the new CSV; all operand pods on quay, 0 restarts; `NMState` Available; NNCP/NNCE Available gen 3, nothing Failing; network state per node identical to the pre-flight baseline (interfaces, MTU 9000, addresses, the `/25` route, `enp1s0f1np1`), nmstate still `nmstatectl 2.2.62`; Ceph unchanged; CNPG archiving True ×3; all 52 apps Synced/Healthy; `nmstate-console-plugin` still in `spec.plugins`; MWC webhooks on `openshift-nmstate/nmstate-webhook` with a caBundle; no `nmstate-cert-manager` pod. `br-ex.forwarding` 1/1/1 right after the roll (operator).
+
+Operator reads: Alertmanager (`active=true`) only the standing set (PDB ×3, `KubeCPUOvercommit`, `etcdDatabaseHighFragmentationRatio`, `CephHealthWarning`, `SamplesMissingTBRCredential`, info ones incl. `TrueNASUpdateAvailable`), nothing new; `up{service="nmstate-monitor"}` = 1; `br-ex.forwarding` 1/1/1 again at T+15.
+
+Soak 2026-12-16T12:59:17Z → 2026-12-17T12:59:17Z. Rollback until then: test catalog `okd-test-nmstate` + `startingCSV` `v5.0.0-2026-11-24-184558`, same CSV-first re-subscribe.

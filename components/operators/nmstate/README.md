@@ -29,6 +29,15 @@ Manual InstallPlan; the handler restart re-applies the NNCPs, so the `network-ch
 soak passed on 2026-11-26, and `v5.0.0-2026-11-10-162515` with its catalog (`sha256:7c3867a3…`) was then deleted from
 zot; the rollback is the community v0.87.0 below. Record: `blog/blog-okderators-nmstate-draft.md`.
 
+**2026-12-16:** the Subscription reads `okderators` (CSV `kubernetes-nmstate-operator.v5.0.0-2026-11-30-103814`,
+catalog-index #75, built by CI from the same `nmstate/` tree as the test build). The move was a re-subscribe (the
+official entry only `replaces` v4.22.0, so the test CSV had no upgrade edge): CSV deleted first, then the Subscription,
+ArgoCD recreated it, one Manual InstallPlan; the handlers rolled onto the quay images and re-applied the NNCPs with no
+change to the backnet. Until the 24 h soak ends (2026-12-17 ~13:00Z) the rollback is the same re-subscribe back to
+`okd-test-nmstate` with `startingCSV: kubernetes-nmstate-operator.v5.0.0-2026-11-24-184558`; afterwards the test
+catalog goes and the rollback below is again the only one. Sections further down still describe the test-build era
+and are rewritten after the soak. Record: `blog/blog-okderators-nmstate-draft.md`.
+
 ## What the chart installs
 
 root-app entry `nmstate-operator`, wave 1, destination namespace `openshift-nmstate`.
