@@ -2,8 +2,9 @@
 
 The cert-manager Operator through OLM, with the `CertManager/cluster` CR that configures its operand. Since 2026-12-15
 the Subscription reads `okderators` (CSV `cert-manager-operator.v1.21.0-2026-11-24-165354`, catalog-index #73). From
-2026-11-22 to then it read our 1.21 test catalog `okd-test-cert-manager` (`components/operators/cert-manager-test-catalog/`,
-CSV `cert-manager-operator.v1.21.0-2026-11-21-163714`, built from the same commits), and before that `okderators`
+2026-11-22 to then it read our 1.21 test catalog `okd-test-cert-manager` (CSV
+`cert-manager-operator.v1.21.0-2026-11-21-163714`, built from the same commits; catalog and zot images removed
+2026-12-16 after the 24 h soak), and before that `okderators`
 1.20 (CSV `cert-manager-operator.v1.20.0-2026-10-22-132146`, cert-manager v1.20.4). Why 1.21: 1.20 supports Kube
 1.32–1.35 and the cluster runs Kube 1.36 since the OKD 5.0 hop; 1.21 supports 1.33–1.36. The move off the test build
 was a re-subscribe (the official entry only `replaces` 1.20.0, so the test CSV had no upgrade edge): CSV deleted
@@ -36,17 +37,15 @@ helm template cert-manager-operator components/operators/cert-manager/ --show-on
   | KUBECONFIG=~/.kube/config-readonly oc diff -f -
 ```
 
-## The zot dependency
+## Images
 
-The test catalog, the 1.21 operator and its operand images (`cert-manager`, `acme-solver`, `istio-csr`) live in zot
-under `okd-test/`. A zot outage or data loss stops cert-manager pods from restarting, and the running ones keep
-working. The loop: zot's own route certificate is `okd-wildcard`, which this cert-manager renews. A cert-manager that
-cannot start cannot renew it; once that certificate expires, pulls from `zot.apps.okd.sudops.pl` fail TLS, which in
-turn keeps cert-manager from starting. Watch `okd-wildcard` (`renewalTime` 2026-12-05 for the first 1.21 renewal).
+The operator and operand images come from `quay.io/okderators/cert-manager/*`, pinned by digest in the CSV. zot is the
+cluster's pull-through mirror for quay.io, with `AllowContactingSource`, so a zot outage no longer stops these pods
+from restarting as it did on the test build (2026-11-22 to 2026-12-15, images under zot `okd-test/`).
 
 ## Upgrade
 
-Change `source` (or the test catalog image), commit, push, then read the InstallPlan and approve it. Needs the
+Change `source`, commit, push, then read the InstallPlan and approve it. Needs the
 operator's approval (prompt):
 
 ```
@@ -98,4 +97,4 @@ oc -n openshift-gitops patch application cert-manager-operator --type merge -p '
 oc -n openshift-gitops patch application root-app --type merge -p '{"spec":{"syncPolicy":{"automated":{"enabled":true,"prune":true,"selfHeal":true}}}}'
 ```
 
-   Remove `startingCSV` in a follow-up commit. The test catalog chart stays until the cause is understood.
+   Remove `startingCSV` in a follow-up commit.

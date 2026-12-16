@@ -398,3 +398,20 @@ Checks: all five Certificates and `letsencrypt-prod` Ready; both DNS-01 `overrid
 Staging DNS-01 issuance on the new build (`tests/cert-manager-1.21/`, operator-run): `letsencrypt-staging-test` `ACMEAccountRegistered`; challenge presented, `Domain "cm-dns01-test.homelab.sudops.pl" verified with "DNS-01" validation`, order complete, `cm-dns01-test` Ready at 09:42:59Z (about 90 s; 88 s on the test build, 83 s on 1.20). Then deleted.
 
 Left: the 24 h soak (to 2026-12-16 ~09:40Z), then `cert-manager-test-catalog` out and the `okd-test/cert-manager*` images out of zot.
+
+## 2026-12-16 — soak passed, test catalog removed
+
+Soak read at 11:15Z, 25.5 h after the switch: the three operand pods (`cert-manager`, `-cainjector`, `-webhook`) running since 2026-12-15 09:40:07Z with 0 restarts, CSV `cert-manager-operator.v1.21.0-2026-11-24-165354` `Succeeded`, every Certificate Ready. Alertmanager (`active=true`): only the standing set (`PodDisruptionBudgetAtLimit` ×3, `KubeCPUOvercommit`, `etcdDatabaseHighFragmentationRatio` ×3, `CephHealthWarning` from `BLUESTORE_SLOW_OP_ALERT`, `SamplesMissingTBRCredential`, the info ones) plus `TrueNASUpdateAvailable` (info, a new TrueNAS release). `KubeCPUOvercommit` re-fired at 09:42:07Z on 12-15, two minutes after the operand roll, when the old and new pods overlapped; standing alert, not new.
+
+Then the test catalog left: the `cert-manager-test-catalog` entry in `bootstrap/root-app/values.yaml` and the chart `components/operators/cert-manager-test-catalog/` deleted (root-app render 53 → 52 Applications); ArgoCD removes the Application and the CatalogSource `okd-test-cert-manager`. The rollback path is now 1.20 from `okderators` only (`components/operators/cert-manager/README.md`).
+
+zot delete list, built read-only: `skopeo list-tags` on each repository (one tag each), then `skopeo inspect --raw … | shasum -a 256` per tag. Six lookups in parallel got 502s from zot on four of them, and a pipe without `pipefail` turned each failure into `e3b0c442…` (the SHA-256 of empty input); re-run one at a time with `pipefail` and an empty-output check. All six match the digests recorded at build time. Before the delete, the only pod referencing any of them was the catalog pod `okd-test-cert-manager-*`.
+
+```
+okd-test/cert-manager-catalog@sha256:d328e18a…   (2026-11-21-170350)
+okd-test/cert-manager/operator@sha256:8929d637…        (1.21.0-2026-11-21-163714, and the four below)
+okd-test/cert-manager/cert-manager@sha256:cde9f9ba…
+okd-test/cert-manager/acme-solver@sha256:5c192cbc…
+okd-test/cert-manager/istio-csr@sha256:e37564b3…
+okd-test/cert-manager/operator-bundle@sha256:99ccae85…
+```
