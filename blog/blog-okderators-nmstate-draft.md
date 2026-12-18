@@ -1394,3 +1394,5 @@ The cleanup commit:
 - README TODO "NMState from `okderators`" removed: catalog PRs #74 (`release-4.22`), #76 (`release-4.21`) and #77 (`release-4.20`) merged 2026-12-14 with #75, so nothing upstream is open for this work.
 
 zot: 17 manifests left from our builds: catalog `okd-test/nmstate-catalog:2026-11-25-120918` (`sha256:91afdc6f…`, the digest the CatalogSource ran) and `okd-test/nmstate/{operator,handler,console-plugin,bundle}` at the 5.0 test tag `5.0.0-2026-11-24-184558` and the three PR-build tags `4.20.0-2026-11-24-232812`, `4.21.0-2026-11-24-205029`, `4.22.0-2026-11-24-191809`. The digest list was resolved one ref at a time with `set -o pipefail`, retries and a check against the empty-input hash (the 502 trap from the cert-manager cleanup).
+
+Deleted by the operator after the CatalogSource was pruned (ArgoCD at `4807f20`; app, CatalogSource and catalog pod NotFound): `skopeo delete` by digest over the list, `17`. `skopeo list-tags` on all five repos returns nothing afterwards. The NMState okderators work is closed: the cluster runs the official build, nothing upstream is open, and no test artifact is left in git, the cluster or zot.
