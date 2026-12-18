@@ -1,15 +1,14 @@
 namespace: openshift-nmstate
 channel: alpha
-# okderators: the official 5.0 build (catalog-index #75, 2026-12-14; pipeline main nmstate/ tree = our
-# test build's). From 2026-10-26 to the switch our test builds from okd-test-nmstate
-# (components/operators/nmstate-test-catalog/; 5.0 since 2026-11-10). The switch is a re-subscribe:
-# the test CSV is outside the channel's replaces chain. Runbook and rollback: README.md.
+# okderators: the official 5.0 build since 2026-12-16 (catalog-index #75; re-subscribe off our
+# okd-test-nmstate test build, which ran from 2026-10-26; soak passed 2026-12-17, test catalog
+# removed). Rollback: README.md.
 source: okderators
 sourceNamespace: openshift-marketplace
 # Manual, as every okderators Subscription here: an upgrade is approved by hand
 # (`oc -n openshift-nmstate get installplan`, then patch `spec.approved: true`), never
 # picked up by OLM on its own.
 installPlanApproval: Manual
-# Install exactly the checked build (the recreated Subscription resolves to it). Empty or unset
-# renders no startingCSV; dropped after the soak.
-startingCSV: kubernetes-nmstate-operator.v5.0.0-2026-11-30-103814
+# Unset by default and then rendered nowhere. Set it only for a rollback or re-subscribe (README.md);
+# OLM ignores it while a CSV from this Subscription is installed.
+# startingCSV: kubernetes-nmstate-operator.v0.87.0

@@ -5,38 +5,17 @@ Kubernetes NMState operator. Its handler applies the per-node NNCPs in
 Ceph storage backnet `192.168.10.0/24`). A handler that misbehaves on a node can take that node's storage network
 down, so every operator change here is gated per node.
 
-**Status 2026-10-29:** switched. The 4.21 test build `kubernetes-nmstate-operator.v4.21.0-2026-10-26-123722` went live
-from the test catalog `okd-test-nmstate` on 2026-10-26 at 13:55Z (operand in `openshift-nmstate`, handler on every
-node); the 24 h soak passed and namespace `nmstate` is deleted. After the OKD 4.22 hop the same catalog moved to the
-4.22 build: `kubernetes-nmstate-operator.v4.22.0-2026-10-23-195655` since 2026-10-27 at 18:26Z (an in-place OLM
-upgrade, InstallPlan `install-565gh`), whose 24 h soak passed on 2026-10-29.
+**Status 2026-12-18:** the Subscription reads `okderators` (`alpha`, Manual), CSV
+`kubernetes-nmstate-operator.v5.0.0-2026-11-30-103814` (catalog-index #75, built by the pipeline's CI from the same
+`nmstate/` tree as our last test build), operand in `openshift-nmstate`, handler on every node, images from
+`quay.io/okderators/nmstate/*`. It got there on 2026-12-16 by a re-subscribe (the official entry only `replaces`
+v4.22.0, so our test CSV had no upgrade edge); the 24 h soak passed on 2026-12-17 and the test catalog
+`okd-test-nmstate` and its zot images were removed. The only rollback is the community build ("Rollback to
+operatorhubio v0.87.x").
 
-**2026-11-10, after the OKD 5.0 hop:** the catalog (`okd-test/nmstate-catalog:2026-11-10-165132`, built from
-`okderators-catalog-index` `release-5.0`) and `startingCSV` point at the 5.0 build
-`kubernetes-nmstate-operator.v5.0.0-2026-11-10-162515` (pipeline #43's branch at `173a239`: operator code
-`release-5.0` `96778808`, el10 handler `nmstate-2.2.62-4.el10`; catalog tag `2026-11-10-165132`). The first 5.0 build,
-`v5.0.0-2026-11-10-154454`, went live at 16:18Z without `tls_config.yaml` in the operator image, so the webhook and
-metrics pods could not start (ConfigMap `nmstate-tls-config` never rendered); the fix build replaces it in place. It reached the cluster as an in-place OLM upgrade
-(InstallPlan `install-7brpp`, done 16:58:31Z), and its 24 h soak passed on 2026-11-11 (record:
-`blog/blog-okderators-nmstate-draft.md`). The 4.22 build and the first 5.0 build were deleted from zot after the soak
-(2026-11-11), so v0.87.0 from `operatorhubio-catalog` is the only rollback ("Rollback to operatorhubio v0.87.0"; still
-offered on 2026-11-11, `alpha` head v0.87.3; not tried on OKD 5.0).
-
-**2026-11-25:** the catalog (`okd-test/nmstate-catalog:2026-11-25-120918`, `release-5.0`) and `startingCSV` move to
-`kubernetes-nmstate-operator.v5.0.0-2026-11-24-184558`, the refreshed #43 at `93f2f38` (operator `release-5.0` head
-`5f4a6d0`, which adds OCPBUGS-136668; console-plugin `ddc329a`). It replaces `v5.0.0-2026-11-10-162515` in place through a
-Manual InstallPlan; the handler restart re-applies the NNCPs, so the `network-change` checks run after it. The 24 h
-soak passed on 2026-11-26, and `v5.0.0-2026-11-10-162515` with its catalog (`sha256:7c3867a3…`) was then deleted from
-zot; the rollback is the community v0.87.0 below. Record: `blog/blog-okderators-nmstate-draft.md`.
-
-**2026-12-16:** the Subscription reads `okderators` (CSV `kubernetes-nmstate-operator.v5.0.0-2026-11-30-103814`,
-catalog-index #75, built by CI from the same `nmstate/` tree as the test build). The move was a re-subscribe (the
-official entry only `replaces` v4.22.0, so the test CSV had no upgrade edge): CSV deleted first, then the Subscription,
-ArgoCD recreated it, one Manual InstallPlan; the handlers rolled onto the quay images and re-applied the NNCPs with no
-change to the backnet. Until the 24 h soak ends (2026-12-17 ~13:00Z) the rollback is the same re-subscribe back to
-`okd-test-nmstate` with `startingCSV: kubernetes-nmstate-operator.v5.0.0-2026-11-24-184558`; afterwards the test
-catalog goes and the rollback below is again the only one. Sections further down still describe the test-build era
-and are rewritten after the soak. Record: `blog/blog-okderators-nmstate-draft.md`.
+History: the community v0.87.0 from `operatorhubio-catalog` until 2026-10-26, then our okderators test builds from the
+zot catalog `okd-test-nmstate` (4.21 from 2026-10-26, 4.22 from 2026-10-27, 5.0 from 2026-11-10, refreshed 2026-11-25),
+then the official build. Record: `blog/blog-okderators-nmstate-draft.md`.
 
 ## What the chart installs
 
@@ -75,7 +54,7 @@ A `nmstate-cert-manager` pod after the switch is therefore unexpected.
   namespaced object added for the operand must set `metadata.namespace: nmstate` explicitly; the Application's
   destination is `openshift-nmstate`, and the object would land there, report Synced, and do nothing.
   `openshift-nmstate` itself runs PSA `restricted`.
-- **okderators 4.21 (after the switch):** the CSV sets `HANDLER_NAMESPACE` from `metadata.namespace`, so the operand
+- **okderators builds (since the switch):** the CSV sets `HANDLER_NAMESPACE` from `metadata.namespace`, so the operand
   lands in `openshift-nmstate` next to the operator. The operator applies that Namespace itself from its
   `deploy/handler/namespace.yaml`, forcing these labels and this annotation:
 
@@ -114,17 +93,18 @@ node. The webhook and metrics Deployments follow `infraNodeSelector` (unset, so 
   its enactment when its own Node object is updated. On 2026-10-27, removing `sudops.pl/nmstate-handler` from all
   three nodes in one push re-applied the backnet on all three within 6 s. Change node labels one node per push
   whenever losing the backnet on every node at once is not acceptable.
-- **The okderators MWC has two webhooks with `failurePolicy: Fail`** (default):
-  `nodenetworkconfigurationpolicies-{create,update}-validate.nmstate.io`. With no webhook pod Ready, NNCP
-  create/update fails, and so does ArgoCD's server-side diff of `nmstate-nncp`. v0.87.0's three webhooks are all
-  `Ignore`.
-- **Emergency stop:** with auto-sync off on `nmstate-operator`, `oc delete nmstate nmstate` removes every handler; the
-  nodes keep their network configuration. On one node only: revert that node's label commit and the handler pod
-  leaves that node.
-- **Interim on zot:** until okderators publishes an installable 4.21 bundle, the operator, handler, webhook and
-  console-plugin images exist only in zot `okd-test/nmstate/` (catalog `okd-test-nmstate`,
-  `components/operators/nmstate-test-catalog/`). During a zot outage a rescheduled handler cannot start; the nodes
-  keep their configuration, NNCP changes wait.
+- **MWC `nmstate` has three mutating webhooks, all `failurePolicy: Ignore`** on the official 5.0 build
+  (`nodenetworkconfigurationpolicies-{mutate,status-mutate,timestamp-mutate}.nmstate.io`, read 2026-12-18), as on
+  v0.87.0. With no webhook pod Ready, NNCP writes still go through, unmutated. NNCP validation is the
+  ValidatingAdmissionPolicy `nncp-validation-policy`, which needs no pod. (An earlier okderators build had two
+  `Fail` webhooks, `…-{create,update}-validate`; re-read the MWC after any operator upgrade.)
+- **Emergency stop:** with auto-sync off on `root-app` and then `nmstate-operator`, `oc delete nmstate nmstate`
+  removes every handler; the nodes keep their network configuration. There is no per-node stop since the handler
+  `nodeSelector` was removed (2026-10-27).
+- **Images:** operator, handler and console-plugin come from `quay.io/okderators/nmstate/*`, pinned by digest in the
+  CSV. zot does not cache digest-only pulls, so a rescheduled pod needs quay.io reachable through the mirror
+  fallback (`AllowContactingSource`). Without it the pod cannot start; the nodes keep their configuration and NNCP
+  changes wait.
 
 ## Runbook conventions
 
@@ -176,6 +156,8 @@ storedVersions NMState `v1`, NNCP `v1`, NNCE `v1beta1`, NNS `v1beta1`; MWC `nmst
 `nmstate`, all `Ignore`; InstallPlans `install-879xr` (v0.86.0) and `install-775wp` (v0.87.0), both Complete.
 
 ## Switch: operatorhubio v0.87.0 → okderators 4.21 test build
+
+The record of the 2026-10-26 switch, kept because the rollback below reuses its steps and checks.
 
 Target CSV: `kubernetes-nmstate-operator.v4.21.0-2026-10-26-123722` from CatalogSource `okd-test-nmstate`.
 
@@ -434,10 +416,12 @@ ocr -n nmstate get role/nmstate-prometheus-k8s-reader rolebinding/nmstate-promet
 Then the `cluster-health` sweep, clean. After the 24 h soak: the operator deletes namespace `nmstate` and the old
 InstallPlans `install-879xr` and `install-775wp` in `openshift-nmstate`.
 
-## Rollback to operatorhubio v0.87.0
+## Rollback to operatorhubio v0.87.x
 
-The switch in reverse, every step operator-run, with the same read-only checks. v0.87.0 is still the `alpha` head of
-`operatorhubio-catalog` (2026-10-26). That catalog is a floating `:latest` (24 h poll), so the rollback pins
+The switch in reverse, every step operator-run, with the same read-only checks. The `alpha` head of
+`operatorhubio-catalog` is v0.87.3 (2026-12-18; v0.87.0–v0.87.2 still listed). None of the v0.87.x builds has been
+tried on OKD 5.0, so read the chosen one's CSV (RBAC subjects, `HANDLER_NAMESPACE`) against the three defects in
+"What the chart installs" before step 1, and use it in place of v0.87.0 below. That catalog is a floating `:latest` (24 h poll), so the rollback pins
 `startingCSV` and keeps `Manual`; an unpinned Automatic Subscription would install whatever the head is by then.
 
 0. **v0.87.0 still offered** (read-only, before anything is deleted):
@@ -452,7 +436,7 @@ The switch in reverse, every step operator-run, with the same read-only checks. 
    a CSV the catalog no longer offers fails with `ResolutionFailed` and leaves the cluster with no NMState operator.
 1. **Auto-sync off** on `root-app`, `nmstate-operator`, `nmstate-nncp` (Step 2 commands, `root-app` first).
 2. **Delete the CR**, `oc delete nmstate nmstate` (# OPERATOR). Wait until the okderators operand is gone, the MWC
-   with the `Fail` webhooks first of all:
+   first of all:
 
    ```bash
    ocr -n openshift-nmstate get ds,deploy                         # only nmstate-operator left
@@ -507,6 +491,6 @@ The switch in reverse, every step operator-run, with the same read-only checks. 
 
 ## Source catalog and builds
 
-The catalog line for the NMState operator, moved from `CLAUDE.md` on 2026-11-20.
-
-`okd-test-nmstate` — **NMState since 2026-10-26**: our okderators test build from the zot catalog in `components/operators/nmstate-test-catalog/`, since 2026-11-10 16:58Z the **5.0** build (`kubernetes-nmstate-operator.v5.0.0-2026-11-10-162515`, catalog `okd-test/nmstate-catalog:2026-11-10-165132`, from #43's branch: operator `release-5.0`, el10 handler; 24 h soak passed 2026-11-11, so the 4.22 build is no longer a rollback target; the 4.22 build `v4.22.0-2026-10-23-195655` ran from 10-27, the 4.21 build `v4.21.0-2026-10-26-123722` from 10-26) from the zot catalog in `components/operators/nmstate-test-catalog/`, until okderators publishes the fixed bundle (README TODO "NMState from `okderators`").
+`okderators` (`quay.io/okderators/catalog-index:5.0`, branch `release-5.0`), built by `okd-operator-pipeline` `main`
+(`nmstate/`, submodules at the upstream `release-5.0` heads). Our pipeline PRs #43–#46 (5.0, 4.22, 4.21, 4.20) merged
+2026-11-30; the catalog PRs #74–#77 merged 2026-12-14.

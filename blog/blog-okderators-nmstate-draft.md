@@ -1375,3 +1375,22 @@ Checks after: Subscription `AtLatestKnown` on the new CSV; all operand pods on q
 Operator reads: Alertmanager (`active=true`) only the standing set (PDB ×3, `KubeCPUOvercommit`, `etcdDatabaseHighFragmentationRatio`, `CephHealthWarning`, `SamplesMissingTBRCredential`, info ones incl. `TrueNASUpdateAvailable`), nothing new; `up{service="nmstate-monitor"}` = 1; `br-ex.forwarding` 1/1/1 again at T+15.
 
 Soak 2026-12-16T12:59:17Z → 2026-12-17T12:59:17Z. Rollback until then: test catalog `okd-test-nmstate` + `startingCSV` `v5.0.0-2026-11-24-184558`, same CSV-first re-subscribe.
+
+## 2026-12-18 — soak passed, test catalog removed
+
+Soak read on 2026-12-18 (~45 h after the roll):
+
+- every pod in `openshift-nmstate` (operator, handler ×3, webhook, metrics, console plugin) 0 restarts since 2026-12-16 12:57–12:58Z;
+- NNCPs `storage-node4/5/6` and their NNCEs Available, CSV `kubernetes-nmstate-operator.v5.0.0-2026-11-30-103814` `Succeeded`, Subscription `AtLatestKnown`, one InstallPlan (`install-qrv2c`, Complete);
+- `br-ex.forwarding` 1/1/1 and the Alertmanager standing set only (operator reads); Ceph read `HEALTH_OK` that morning, so `CephHealthWarning` had cleared on its own.
+
+Live MWC `nmstate` on the official build: three mutating webhooks (`…-mutate`, `…-status-mutate`, `…-timestamp-mutate`), all `failurePolicy: Ignore`. The chart README's rule about two `Fail` webhooks was stale and is rewritten.
+
+The cleanup commit:
+
+- `bootstrap/root-app/values.yaml`: entry `nmstate-test-catalog` removed; `components/operators/nmstate-test-catalog/` deleted. Root-app render 52 → 51 Applications.
+- `components/operators/nmstate/values.yaml`: `startingCSV` dropped (a commented example, as in the cert-manager and descheduler charts). OLM ignores `startingCSV` once a CSV is installed, so ArgoCD only removes the field from the live Subscription spec; rendered vs live differed in that field alone.
+- Chart README: status, the MWC rule, the images rule (quay by digest, not zot), the emergency stop without the per-node label, the rollback to `operatorhubio-catalog` v0.87.x (head v0.87.3 on 2026-12-18, v0.87.0–v0.87.2 still listed, none tried on 5.0).
+- README TODO "NMState from `okderators`" removed: catalog PRs #74 (`release-4.22`), #76 (`release-4.21`) and #77 (`release-4.20`) merged 2026-12-14 with #75, so nothing upstream is open for this work.
+
+zot: 17 manifests left from our builds: catalog `okd-test/nmstate-catalog:2026-11-25-120918` (`sha256:91afdc6f…`, the digest the CatalogSource ran) and `okd-test/nmstate/{operator,handler,console-plugin,bundle}` at the 5.0 test tag `5.0.0-2026-11-24-184558` and the three PR-build tags `4.20.0-2026-11-24-232812`, `4.21.0-2026-11-24-205029`, `4.22.0-2026-11-24-191809`. The digest list was resolved one ref at a time with `set -o pipefail`, retries and a check against the empty-input hash (the 502 trap from the cert-manager cleanup).
