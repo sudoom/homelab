@@ -111,6 +111,20 @@
         "quay.io/openshift/origin-cli"
       ],
       "allowedVersions": "<5.1"
+    },
+    {
+      "description": "Reminder only, never merge. The barman-cloud plugin is a vendored manifest (components/operators/cnpg-barman-plugin/templates/plugin.yaml); a bump re-vendors it by hand per that chart's README. This PR only moves Chart.yaml appVersion, which renders nothing, so merging it would make Chart.yaml claim a version that is not installed. Added 2026-12-21: plugin v0.15.0 (restores on CNPG 1.31) went unnoticed for three months because the docker datasource for the plugin is disabled and the sidecar image sits base64-encoded in a Secret.",
+      "matchDepNames": [
+        "cloudnative-pg/plugin-barman-cloud"
+      ],
+      "commitMessagePrefix": "REMINDER, do not merge:",
+      "prBodyNotes": [
+        "**Reminder, do not merge.** Re-vendor the plugin by hand per `components/operators/cnpg-barman-plugin/README.md` (Bumping), then close this PR."
+      ],
+      "labels": [
+        "dependencies",
+        "manual-bump"
+      ]
     }
   ],
   "ignorePaths": [
@@ -139,6 +153,19 @@
       ],
       "depNameTemplate": "mcp-server-kubernetes",
       "datasourceTemplate": "npm"
+    },
+    {
+      "customType": "regex",
+      "description": "Tracks the vendored barman-cloud plugin version through Chart.yaml appVersion so Renovate opens a reminder PR on each plugin release (see the packageRule for cloudnative-pg/plugin-barman-cloud).",
+      "managerFilePatterns": [
+        "/^components/operators/cnpg-barman-plugin/Chart\\.yaml$/"
+      ],
+      "matchStrings": [
+        "appVersion: \"(?<currentValue>[0-9][^\"]*)\""
+      ],
+      "depNameTemplate": "cloudnative-pg/plugin-barman-cloud",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.*)$"
     }
   ]
 }

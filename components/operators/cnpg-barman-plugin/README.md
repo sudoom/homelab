@@ -45,7 +45,10 @@ live in each `ObjectStore` CR.
 
 Renovate is disabled for `ghcr.io/cloudnative-pg/plugin-barman-cloud` — bumping
 re-vendors the whole manifest and must be checked against the running CNPG
-minor. Re-download the release `manifest.yaml` into `templates/`, bump
+minor. Instead, a custom manager tracks `Chart.yaml` `appVersion` against the
+plugin's GitHub releases and opens a PR titled `REMINDER, do not merge: …` for
+each new release: don't merge it (it would only move `appVersion`), re-vendor by
+hand as below and let Renovate close it. Re-download the release `manifest.yaml` into `templates/`, bump
 `Chart.yaml` `appVersion`, **re-apply the OpenShift securityContext patch**
 (delete the `barman-cloud` controller container's `runAsUser: 10001` +
 `runAsGroup: 10001` — they're outside cnpg-system's restricted-v2 UID range
