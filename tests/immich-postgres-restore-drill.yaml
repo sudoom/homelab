@@ -40,7 +40,7 @@ spec:
   instances: 1
   # MUST match the live cluster's operand image: physical recovery needs the same
   # PG major (18) and the vchord/pgvector .so files present in the image.
-  imageName: ghcr.io/tensorchord/cloudnative-vectorchord:18-1.1.1
+  imageName: ghcr.io/tensorchord/cloudnative-vectorchord:18.6-1.1.1
   postgresql:
     # CNPG renders postgresql.conf from THIS spec (not from the restored files) —
     # vchord.so must be preloaded here too or the restored catalog's vchord

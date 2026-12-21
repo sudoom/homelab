@@ -1491,3 +1491,46 @@ Both rolls used `primaryUpdateMethod: switchover` (set 2026-11-19), the first op
 | homebox | `-1` 09:26:28 → switchover to `-1` by 09:27:40 | `-2` 09:30:27 → switchover back to `-2` 09:30:57 → `-1` 09:31:25 |
 
 Operator log at 09:30:57Z: `The primary needs to be restarted, we'll trigger a switchover to do that`. Events: `Switchover … Initiating switchover to homebox-postgres-2 to upgrade homebox-postgres-1`. Four primary handovers per cluster in about five minutes, against one ~3-minute in-place primary restart per cluster on 2026-11-19. The primaries ended on the same pods as before (`media-postgres-3`, `immich-postgres-2`, `homebox-postgres-2`), which made a start/end comparison look like "no switchover"; the 15 s watch shows both. All three `Cluster in healthy state` by 09:32:15Z, 2/2 ready, `ContinuousArchiving=True` on all three afterwards; 55/55 apps Synced/Healthy, no pod outside Running.
+
+## 2026-12-21 — R2 restore broken since CNPG 1.31: the plugin's restore sidecar is not injected
+
+Found by the restore drill that gates the Immich v4 upgrade (`docs/superpowers/plans/2026-12-21-immich-v4.md`, Task 1). The drill manifest is the 2026-07-06 one, with only the operand image moved to the live `18.6-1.1.1`:
+
+```bash
+oc apply -f tests/immich-postgres-restore-drill.yaml          # 16:06Z, operator
+oc -n immich get cluster immich-postgres-drill -o jsonpath='{.status.phase}'
+# Cluster is unrecoverable and needs manual intervention       (from 16:07:05Z)
+oc -n immich logs immich-postgres-drill-1 -c bootstrap-instance --previous
+# "msg":"restore error","error":"while restoring cluster: no plugin supports the restore job hooks capability"
+```
+
+The pod `immich-postgres-drill-1` sat in `Init:CrashLoopBackOff` on its `bootstrap-instance` init container. It had no `plugin-barman-cloud` sidecar; the live primary has one.
+
+**Cause.** CNPG 1.31.0, installed unsupervised on 2026-12-15 (section above), bootstraps new instances, recovery included, in an init container of the instance Pod instead of a separate Job (cloudnative-pg/cloudnative-pg#11319, release notes "Instances are bootstrapped by an init container, not a Job"). plugin-barman-cloud v0.13.0, which runs here (`components/operators/cnpg-barman-plugin/`, vendored manifest, bumped by hand), injects its restore sidecar only into recovery Jobs, so nothing in the new flow advertises the restore capability. The plugin fixed this in plugin-barman-cloud#1025 ("Serve restore hooks from the instance sidecar", merged 2026-08-27), first released in v0.15.0 (2026-09-03); v0.15.1 (2026-09-30) and v0.16.0 (2026-11-09) also carry it. The same symptom was reported for another CNPG plugin, cloudnative-pg/klio#197.
+
+**Effect.** Every plugin-based restore from R2 fails on this cluster since 2026-12-15, for media, immich and homebox alike. WAL archiving and base backups are unaffected (`ContinuousArchiving=True` on all three). Local volume-snapshot restores do not go through the plugin, but an online snapshot's recovery needs the WAL archive (1.31 release notes), so only a cold snapshot restores without it. The Immich v4 upgrade stops at its restore gate until this is fixed.
+
+## 2026-12-21 — plugin v0.16.0: rollout and restore drill
+
+Plan `docs/superpowers/plans/2026-12-21-barman-plugin-0.16.0.md` (local, gitignored). v0.16.0 rather than v0.15.1 (the smallest release with plugin-barman-cloud#1025) because v0.16.0 also carries #993: `wal-restore` uses timeline-aware end-of-WAL markers, so after a timeline change it no longer risks missing child-timeline WAL. Every switchover here starts a new timeline.
+
+**Re-vendor.** Upstream `manifest.yaml` v0.16.0 over `components/operators/cnpg-barman-plugin/templates/plugin.yaml`, then the OpenShift patch (delete the controller container's `runAsUser: 10001` and `runAsGroup: 10001`). `diff` against the download: exactly those two lines. Upstream v0.13.0 → v0.16.0 is 61 lines: the ObjectStore CRD gains optional `s3AddressingStyle`, `s3Credentials.sseCustomerKey` and `zstd`, plus three CEL validations that only apply when those are set (none of the three ObjectStores sets them; read before the push), controller-gen v0.21.0 → v0.23.0; the config Secret is renamed (`plugin-barman-cloud-5kkd8f288d`, `SIDECAR_IMAGE` = `ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar:v0.16.0`); controller image `:v0.16.0`. `helm lint` clean, kubeconform 16 valid (CRD skipped), operator `oc diff` showed only the CRD, the Deployment image and secretKeyRef, and the new Secret. Commit `745760d`.
+
+**Rollout, untouched.** CNPG reads the plugin's sidecar image through its Evaluate hook as pod-spec drift and rolled all three clusters at once, by switchover (watched every 15 s):
+
+| | new replica started | switchover | old primary recreated | healthy |
+|---|---|---|---|---|
+| homebox | 16:32:14 | → `-1` by 16:33:40 | 16:33:49 | 16:34:12 |
+| immich | 16:32:14 | → `-1` by 16:33:40 | 16:34:00 | 16:34:27 |
+| media | 16:32:14 | → `-1` by 16:33:56 | 16:34:10 | 16:34:59 |
+
+Controller pod `barman-cloud-5b8b95f46-qmmkd` on v0.16.0 from 16:31:44Z, 0 restarts, no `Forbidden` events; ArgoCD pruned the old Secret. immich's `ContinuousArchiving` read False at 16:33:40 and True at 16:33:56, around its promotion. Each new primary's v0.16.0 sidecar logged `Archived WAL file` for the promotion `.partial` segment (homebox 16:33:32, immich 16:33:44, media 16:33:56), no errors.
+
+**Restore drill, again.** `oc apply -f tests/immich-postgres-restore-drill.yaml` at 16:38Z. The drill pod got the v0.16.0 sidecar (recovery-only clusters are injected since #1025), recovered from the R2 base + WAL, then CNPG restarted it without a switchover at 16:43:10 to drop the sidecar, healthy at 16:43:26Z (about 5 minutes; 2.5 in July on 147 MB). Parity, drill vs live primary `immich-postgres-1`:
+
+```
+immich-postgres-drill-1: 29914|3|672 MB|29666|42585
+immich-postgres-1:       29914|3|672 MB|29666|42585
+```
+
+(assets | users | database size | smart_search rows | face_search rows). R2 restore works again on CNPG 1.31.
