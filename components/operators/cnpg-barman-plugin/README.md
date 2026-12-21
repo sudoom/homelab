@@ -27,9 +27,9 @@ spec:
         barmanObjectName: <objectstore-name>
 ```
 
-In this repo the consumers are `media-postgres` (components/apps/cnpg-clusters)
-and `immich-postgres` (components/apps/immich), both backing up to **Cloudflare
-R2** (see those charts' `values.yaml` `backup.objectStore` blocks). The R2
+In this repo the consumers are `media-postgres` (components/apps/cnpg-clusters),
+`immich-postgres` (components/apps/immich) and `homebox-postgres`
+(components/apps/homebox), all backing up to **Cloudflare R2** (see those charts' `values.yaml` `backup.objectStore` blocks). The R2
 specifics (endpoint, the boto3≥1.36 checksum env fix, at-rest-only encryption)
 live in each `ObjectStore` CR.
 
