@@ -37,7 +37,7 @@ live in each `ObjectStore` CR.
 
 | File | Purpose |
 |---|---|
-| `templates/plugin.yaml` | Upstream install manifest, vendored verbatim @ v0.13.0 |
+| `templates/plugin.yaml` | Upstream install manifest, vendored verbatim @ v0.16.0 |
 | `Chart.yaml` | `appVersion` pins the vendored version |
 | `values.yaml` | none (static manifest); bump instructions only |
 
@@ -47,7 +47,17 @@ Renovate is disabled for `ghcr.io/cloudnative-pg/plugin-barman-cloud` — bumpin
 re-vendors the whole manifest and must be checked against the running CNPG
 minor. Re-download the release `manifest.yaml` into `templates/`, bump
 `Chart.yaml` `appVersion`, **re-apply the OpenShift securityContext patch**
-(delete the controller container's `runAsUser: 10001` + `runAsGroup: 10001` —
-they're outside cnpg-system's restricted-v2 UID range and forbid the pod; see
-the marked comment in `plugin.yaml`), `helm template … | oc diff`, then sync the
-operator app before touching the clusters.
+(delete the `barman-cloud` controller container's `runAsUser: 10001` +
+`runAsGroup: 10001` — they're outside cnpg-system's restricted-v2 UID range
+(1000860000-1000869999) and forbid the pod; OpenShift then injects the UID/GID
+from the namespace range, and pod-level `runAsNonRoot: true` still holds).
+`diff` the result against the downloaded `manifest.yaml`: those two lines must be
+the only difference. Then `helm template … | oc diff` (operator kubeconfig), and
+sync the operator app before touching the clusters.
+
+**On CNPG 1.31 or later, v0.15.0 is the minimum for restores**: CNPG 1.31
+bootstraps recovery in an init container of the instance Pod, and older plugins
+inject their restore sidecar only into recovery Jobs (`no plugin supports the
+restore job hooks capability`; `blog/blog-cnpg-draft.md` 2026-12-21).
+A new plugin version rolls every CNPG instance Pod (the sidecar image is part
+of the Pod spec), by switchover, when CNPG next reconciles each Cluster.
