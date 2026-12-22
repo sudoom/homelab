@@ -116,8 +116,8 @@ hpa:
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Values passed THROUGH to the official immich subchart (bjw-s common-lib based).
-# Schema confirmed against immich-charts 0.13.1 (v3 cutover 2026-07-06; 0.13.0
-# added a values.schema.json — our values were already conformant, no reshape).
+# Schema confirmed against immich-charts 0.14.0 (v4 cutover 2026-12-22; the chart
+# validates its bundled values.schema.json on render).
 # ─────────────────────────────────────────────────────────────────────────────
 immich:
   # restricted-v2 / PSA-restricted hardening applied to ALL components (server,
@@ -257,9 +257,6 @@ immich:
               readiness:
                 spec:
                   timeoutSeconds: 5
-              startup:
-                spec:
-                  failureThreshold: 180
     persistence:
       cache:
         sizeLimit: 2Gi
