@@ -1446,3 +1446,33 @@ immich-postgres-1:           29914|3|672 MB|29666|42585
 (assets, users, database size, `smart_search` rows, `face_search` rows.) After deleting the drill, the snapshot is still there, `readyToUse` and with no owner.
 
 Before the upgrade I also wrote down a baseline in the web UI: one smart search's first five results, the People page, every job queue at 0, and the ML URL `http://immich-machine-learning:3003`. The pre-upgrade render (`helm dependency update`, then `helm template … --skip-schema-validation`) is chart `immich-0.13.4` with v3.4.3 images.
+
+## 2026-12-22 — v4.0.1 cutover
+
+Commits, in order: `85ffa49` (HPA off), `bd8425e` (chart 0.14.0, v4.0.1, ML `MACHINE_LEARNING_MODEL_REVISION: main`, server startupProbe `failureThreshold: 180`, server `/cache` emptyDir `sizeLimit: 2Gi`), `84960fb` (HPA back on), then the commit dropping the probe override.
+
+The HPA had to go first: with it live, `oc scale --replicas=0` is undone within about 30 s. ArgoCD synced the HPA removal at 08:40:35Z and the server was scaled to 0 at 08:49:47Z. `immich-server` `.spec.replicas` is in the app's `ignoreDifferences` with `RespectIgnoreDifferences=true`, so the upgrade sync left it at 0 although the chart renders `replicas: 1`. `oc diff` shows that field as `0 → 1`; ArgoCD does not apply it.
+
+The upgrade sync ran in waves from 09:06:09 to 09:08:02Z, and the ML rollout gated it. ML moved to v4.0.1 and Valkey to 9.2.2. The old `IMMICH_MACHINE_LEARNING_URL` was removed from the server env and `IMMICH_CONFIG_MACHINE_LEARNING_URLS` added with the same value. `oc diff` before the push did not show that removal, because the field belongs to ArgoCD's field manager.
+
+`oc -n immich scale deployment immich-server --replicas=1` at 09:50:56Z. First start on node5:
+
+| step | time (UTC) |
+|---|---|
+| container started (image pull ~2.5 min) | 09:53:26 |
+| `Reindexing clip_index` / `face_index` | 09:53:40 |
+| `Reindexed clip_index` | 09:53:46 (6 s) |
+| `Reindexed face_index`, `Running migrations` | 09:53:48 (8 s) |
+| 13 migrations succeeded, `Finished running migrations` | 09:53:53 |
+| `Vacuumed database with analyze=true` | 09:54:11 (18 s) |
+| `Immich Server is listening on … [v4.0.1]` | 09:54:13 |
+
+Ready with 0 restarts, so the raised startup probe was never needed. The rehearsal predicted 12.5 s for the rebuild and 14.1 s for the vacuum. The vacuum logs `permission denied to vacuum "pg_authid"` and similar WARNINGs for every shared catalog: the `immich` role is not a superuser, and Postgres skips those tables. The migrations included `KeepClipModelForExistingInstances`, `InlineVectors` and `MarkSetupCompleteForExistingInstances`.
+
+Total outage 08:49:47 to 09:54:13Z, about 64 minutes. Most of it was waiting on commits and syncs; v4 itself needed 47 s from container start to listening.
+
+ML downloaded `ViT-B-32__openai` from revision `main` into its `/cache` emptyDir on the first smart search (09:56:59Z) and loaded it without error. The operator's smoke test passed: login, timeline, thumbnails, the baseline smart search and People page, map, an upload, the ML URL setting, and a mobile backup. The server's 2Gi `/cache` read 0 bytes afterwards (`oc get --raw /api/v1/nodes/<node>/proxy/stats/summary`). `immich-postgres` stayed 2/2 and archiving to R2 throughout.
+
+Rollback after this point has a cost the plan did not state: restoring the pre-v4 snapshot loses the database rows of anything uploaded after 09:54Z, while the files stay on NFS. The snapshot path ends with the restore-point cleanup on or after 2026-12-29; after that only the R2 base `immich-postgres-prev4-r2-20261222` remains, until the 23-day R2 retention expires it around 2027-01-14.
+
+Left open (README TODO "Immich v4 follow-ups"): delete the pre-v4 restore points after 2026-12-29; ML model revision `v2` with a full Smart Search re-run; the ML model cache on a PVC.
