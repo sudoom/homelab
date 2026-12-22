@@ -1410,3 +1410,39 @@ Gate for the v4.0.0 upgrade (plan `docs/superpowers/plans/2026-12-21-immich-v4.m
 | `VACUUM ANALYZE` | 14.1 s |
 
 Both `COMMIT`s succeeded and the resulting index definitions are v4's word for word, so VectorChord 1.1.1 accepts them. The drill pod (1 Gi limit) did not restart; 203 MiB working set afterwards. About 27 s of the 300 s startup-probe window, before the migrations; the upgrade still raises the probe to 180 × 10 s for the cutover.
+
+## 2026-12-22 — v4: pre-v4 restore points and the snapshot drill
+
+Two restore points before the upgrade, both taken from the standby `immich-postgres-2`, and a restore drill of the one the rollback uses.
+
+**Target moved to v4.0.1.** v4.0.1 came out on 2026-12-21 at 18:21Z. Between v4.0.0 and v4.0.1 there are no new migrations. The only database code change is the vector conversion on first start, which now normalises the embeddings: `SET DATA TYPE halfvec(<dim>) USING l2_normalize(embedding)::halfvec(<dim>)` ([#34249](https://github.com/immich-app/immich/pull/34249), fixing [#34236](https://github.com/immich-app/immich/issues/34236), where one out-of-range face embedding stopped v4.0.0 from starting). Cosine search does not depend on vector length, so search results do not change. v4.0.1 also raises the VectorChord minimum to 0.4; this cluster runs 1.1.1. `l2_normalize` comes from pgvector, so I checked it on the live database:
+
+```
+oc -n immich exec immich-postgres-1 -c postgres -- psql -U postgres -d immich -tAc \
+  "select extname, extversion from pg_extension where extname in ('vector','vchord'); select l2_normalize('[3,4]'::vector)::halfvec(2);"
+vchord|1.1.1
+vector|0.8.6
+[0.60009766,0.7998047]
+```
+
+The first attempt without `-U postgres` failed with `Peer authentication failed for user "1000980000"`: the container runs under OpenShift's random UID, which has no matching role.
+
+**R2 base backup.** `Backup` `immich-postgres-prev4-r2-20261222`, `method: plugin`, `pluginConfiguration.name: barman-cloud.cloudnative-pg.io`. It completed in 27 s (08:06:54 to 08:07:21Z), backup ID `20261222T080654`, WAL `000000130000001E0000005E` to `…60`.
+
+**Cold volume snapshot.** `Backup` `immich-postgres-prev4-20261222`, `method: volumeSnapshot`, `online: false`. An offline snapshot needs no WAL to restore, unlike the daily online one. CNPG fenced the standby, took the snapshot and unfenced it: 26 s (08:13:20 to 08:13:46Z), and the standby was Ready again by 08:14:15Z with 0 restarts. The primary served throughout. The cluster's snapshots use `snapshotOwnerReference: cluster`, so this one was owned by `Cluster/immich-postgres` and would go with it in a rollback that deletes the Cluster. I removed the owner reference:
+
+```
+oc -n immich patch volumesnapshot immich-postgres-prev4-20261222 --type=json \
+  -p '[{"op":"remove","path":"/metadata/ownerReferences"}]'
+```
+
+**Snapshot drill.** `tests/immich-v4-upgrade/snapshot-drill.yaml`: a one-instance Cluster `immich-postgres-snapdrill` with `bootstrap.recovery.volumeSnapshots.storage` pointing at the snapshot, no plugins, no backup section. Applied at 08:33:33Z; healthy at 08:33:55Z, 22 s, against about 5 minutes for the R2 drill the day before, which replays WAL. Parity against the live primary:
+
+```
+immich-postgres-snapdrill-1: 29914|3|672 MB|29666|42585
+immich-postgres-1:           29914|3|672 MB|29666|42585
+```
+
+(assets, users, database size, `smart_search` rows, `face_search` rows.) After deleting the drill, the snapshot is still there, `readyToUse` and with no owner.
+
+Before the upgrade I also wrote down a baseline in the web UI: one smart search's first five results, the People page, every job queue at 0, and the ML URL `http://immich-machine-learning:3003`. The pre-upgrade render (`helm dependency update`, then `helm template … --skip-schema-validation`) is chart `immich-0.13.4` with v3.4.3 images.
