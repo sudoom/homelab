@@ -5806,3 +5806,55 @@ The repo-level `CLAUDE.md` and the README TODO list were trimmed on 2026-11-20. 
 - Confirmed 2026-09-06 that only `ether`-named ports are free — `mktxp_interface_rate` shows `nas` at 1000 and `ether9`-`ether16` all at 0, so the second NIC is genuinely uncabled today.
 - **Gate on the decision to keep or sell the DS418** — one PVC is still on `nfs-csi` (Synology `192.168.1.2:/volume1/kubenfs`): `immich/immich-library`, 500 Gi, whose TrueNAS cutover waits for the UPS (verified live 2026-09-14; media's `/data` already moved to `192.168.10.10:/mnt/tank/media`).
 - That gate reason went stale on 2026-10-11, when the Immich library moved to TrueNAS (static PV `truenas-immich-library`); on 2026-11-21 the operator kept the LACP item, and the README item keeps only the keep-or-sell gate and says that the result, with its tests, goes to a blog draft.
+
+## 2026-12-22 — 25.10.9 is out; what applies here
+
+The TrueNAS exporter reports it offered and downloaded (`truenas_update_available{version="25.10.9"} 1`, `truenas_update_downloaded{version="25.10.9"} 1`). Released 2026-12-15. Release notes: "Pre-Update Actions: None required when updating from 25.10.8." Components: kernel 6.12.113 → 6.12.120; OpenZFS 2.3.9 and Docker 28.3.1 unchanged.
+
+| change | applies? |
+|---|---|
+| CVE-2026-99362 "NFS2ROOT", heap overflow in the kernel NFS server, NFSv4.1 and 4.2 | yes: the cluster's three NFS PVs (immich library, media, keepers) are `nfsvers=4.1` |
+| Samba CVE-2026-120972 (session re-auth as another user), -126983 (AES-128-GMAC nonce reuse on SMB3 multichannel binds), -120378 (winbindd crash) | the Time Machine shares, yes. GMAC signing is removed and the default becomes AES-128-CMAC / HMAC-SHA256. `ansible/truenas` sets no signing option (only `aapl_extensions`), so nothing to change in code |
+| middlewared leaking pseudoterminal fds from Web Shell sessions (UI stuck at "Connecting to TrueNAS") | yes, harmless until it bites |
+
+Forum thread (21 replies) is mostly clean upgrades. Reports worth knowing: one unexplained resilver after reboot that finished with 0 errors; a lower SMB throughput with CMAC than GMAC; one unconfirmed report of `crontab -e` entries lost on a point update. The cron jobs here are middleware `cronjob.create` entries from `roles/truenas-tasks`, which persist across updates.
+
+Cluster-side pre-flight 2026-12-22 (readonly, exporter and Velero): pools `tank` and `boot-pool` ONLINE and healthy, `tank` 65 %, fragmentation 22 %, no scrub running (last ended 21 days ago, 0 errors); the four Cloud Sync tasks last succeeded 3.6 to 6.3 h earlier, none running; Velero BSL `truenas-garage` Available, no backup in progress, the `daily` schedule runs at 02:00 UTC.
+
+From the workstation, SSH to the box failed: `sign_and_send_pubkey: signing failed for ECDSA-SK "…/id_yk5": invalid format`, then `Permission denied (publickey)`. Box-side reads go through the operator's terminal this time.
+
+## 2026-12-22 — 25.10.8 → 25.10.9
+
+Box-side pre-flight (operator's terminal): `TrueNAS-25.10.8`, 25.10.9 downloaded 100 %, no running jobs, alerts `AppUpdate` and `HasUpdate` only. The operator ran:
+
+```bash
+ssh truenas_admin@192.168.1.25 'midclt call -job update.run "{\"version\": \"25.10.9\", \"reboot\": true}"'
+```
+
+The cluster-side watcher (scratch `tn-watch.sh`, every ~17 s: the exporter through the apiserver proxy, the Velero BSL, restart counts in immich/media/keepers, Loki ingester `failed to flush` lines) recorded:
+
+| time (UTC) | evidence |
+|---|---|
+| 10:10:54 | exporter unreachable |
+| 10:11:11 | first Loki `failed to flush` (garage) |
+| 10:11:55 | Velero BSL `Unavailable` |
+| 10:13:51 | exporter answers again |
+| 10:14:43 | last Loki flush errors |
+| 10:15:35 | Velero BSL `Available` |
+
+About 3 minutes from the box dropping to it answering, the same as 25.10.8. Restart counts in immich, media and keepers stayed at 0/102/51 throughout, and no NFS-consumer pod logged an I/O, stale-handle or timeout line in the 10 minutes around the window. The exporter's `truenas_update_available` still read 1 for a while afterwards: its collector had not run since the reboot.
+
+After (operator's terminal):
+
+```
+TrueNAS-25.10.9, kernel 6.12.120-production+truenas
+boot environments   25.10.5, 25.10.6, 25.10.7, 25.10.8, 25.10.9 (active)
+update.status       new_version None
+alert.list          AppUpdate
+pool.query          tank ONLINE
+apps                paperless, traefik, syncthing, garage, node-exporter RUNNING
+services            cifs, nfs, ssh RUNNING
+nfs.get_nfs4_clients 192.168.10.2, .3, .4
+```
+
+ArgoCD apps all Synced/Healthy and every certificate Ready afterwards. `AppUpdate` is a catalog app update offered and is unrelated to the OS update.
