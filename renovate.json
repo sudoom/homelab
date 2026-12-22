@@ -34,7 +34,7 @@
       "automerge": true
     },
     {
-      "description": "Immich server + machine-learning MUST bump together (identical app version, or Immich breaks) and are reviewed, never automerged. repository: is set explicitly in components/apps/immich/values.yaml so the helm-values manager can resolve a datasource and track the app tag. A MAJOR bump (v3.x) is breaking (OAuth/API/env changes + forward-only DB migrations) and also wants a matching newer immich-charts chart -> do it by hand after a verified DB backup, not via a Renovate merge.",
+      "description": "Immich server + machine-learning MUST bump together (identical app version, or Immich breaks) and are reviewed, never automerged. repository: is set explicitly in components/apps/immich/values.yaml so the helm-values manager can resolve a datasource and track the app tag. A MAJOR bump (e.g. v4.x) is breaking (OAuth/API/env changes + forward-only DB migrations) and also wants a matching newer immich-charts chart -> do it by hand after a verified DB backup, not via a Renovate merge.",
       "matchDatasources": [
         "docker"
       ],
