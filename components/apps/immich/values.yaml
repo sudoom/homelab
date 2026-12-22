@@ -144,7 +144,7 @@ immich:
   # The server container (bjw-s controllers.main). repository is set EXPLICITLY
   # (== the chart default) so Renovate's helm-values manager can resolve a
   # datasource and track app bumps — a bare `tag:` with no sibling `repository:`
-  # is invisible to Renovate. Chart 0.13.1; the tag below is the running version
+  # is invisible to Renovate. Chart 0.14.0; the tag below is the running version
   # (patch bumps come from Renovate, e.g. #154, #200). The v3 cutover (2026-07-06 at
   # v3.0.1) was hand-done after the R2 restore drill closed the backup gate — v3's DB
   # schema migration is forward-only, rollback = restore pre-V3 snapshot + git revert.
@@ -156,7 +156,7 @@ immich:
         main:
           image:
             repository: ghcr.io/immich-app/immich-server
-            tag: v3.4.3
+            tag: v4.0.1
           securityContext:
             runAsNonRoot: true
             allowPrivilegeEscalation: false
@@ -167,7 +167,7 @@ immich:
               type: RuntimeDefault
           env:
             # Point Immich at the dedicated CNPG cluster (merges with the chart's
-            # default REDIS_HOSTNAME / IMMICH_MACHINE_LEARNING_URL env).
+            # default REDIS_HOSTNAME / IMMICH_CONFIG_MACHINE_LEARNING_URLS env).
             DB_HOSTNAME: immich-postgres-rw
             DB_DATABASE_NAME: immich
             DB_USERNAME: immich
@@ -257,6 +257,12 @@ immich:
               readiness:
                 spec:
                   timeoutSeconds: 5
+              startup:
+                spec:
+                  failureThreshold: 180
+    persistence:
+      cache:
+        sizeLimit: 2Gi
   # CPU-only ML for v1 (the RAM sink — give it headroom, it OOMKills if starved).
   # cache stays the chart-default emptyDir for now; switch to a PVC later so the
   # HuggingFace model download survives a reschedule.
@@ -270,7 +276,9 @@ immich:
               # repository explicit (== chart default) for Renovate tracking; MUST
               # stay version-locked to the server above — Renovate groups them.
               repository: ghcr.io/immich-app/immich-machine-learning
-              tag: v3.4.3
+              tag: v4.0.1
+            env:
+              MACHINE_LEARNING_MODEL_REVISION: main
             resources:
               requests:
                 cpu: 500m
