@@ -109,7 +109,7 @@ hpa:
   # with minReplicas 1 undoes `oc scale --replicas=0` within ~30 s, so any future
   # quiesce of immich-server has to set this to false first and wait for the HPA
   # object to disappear.
-  enabled: true
+  enabled: false
   minReplicas: 1
   maxReplicas: 2
   targetCPUUtilizationPercentage: 75
