@@ -5,7 +5,7 @@ DS418. Applied manually from a workstation; **not** wired into ArgoCD (the NAS
 must not depend on the cluster being up).
 
 Hardware: Supermicro X11SCH-F / Xeon E-2146G / 32 GB DDR4 ECC / 6× HGST 4 TB
-(`HUS726040ALA610`) + Intel DC S3510 boot. TrueNAS 25.10.8 "Goldeye" Community (upgraded from 25.10.7 on 2026-11-09; 25.10.6 → 25.10.7 was 2026-10-15).
+(`HUS726040ALA610`) + Intel DC S3510 boot. TrueNAS 25.10.9 "Goldeye" Community (upgraded from 25.10.8 on 2026-12-22; record and procedure in `blog/blog-truenas-migration-draft.md`).
 
 ## Why `midclt`, not the REST API
 
@@ -333,8 +333,14 @@ published — so the mini adds it **by address** (the only Mac that adds it at a
 
 **Upgrades** work the way garage's do: TrueNAS shows `upgrade_available` and
 the Apps screen applies it. `truenas_syncthing.version` is read only at create,
-so after an upgrade the declaration goes stale — garage declares `1.2.5` while
-`1.2.8` runs (2026-09-11).
+so after an upgrade the declaration goes stale until it is bumped by hand (all
+four catalog pins were refreshed that way on 2026-12-22). Garage catalog 1.3.x
+(v2.6.0) dropped the third-party web UI container (port 30186, `web_ui_*`
+values) for garage's built-in web admin on the admin port, so the role no longer
+sends those values. The built-in UI asks the browser for an admin token, where
+the old one sat behind htpasswd and kept the token server-side; a scoped token
+from the admin API's `/v2/CreateAdminToken` avoids typing the master
+`admin_token`.
 
 **The custom app was replaced in place** on the first playbook run after the
 switch (2026-09-12): a one-shot task, since removed from the role, deleted the
@@ -558,12 +564,12 @@ chronology: `blog/blog-truenas-https-draft.md`.
 |---|---|
 | `https://paperless.homelab.sudops.pl` | paperless `http://192.168.1.25:30070` |
 | `https://syncthing.homelab.sudops.pl` | Syncthing UI `http://192.168.1.25:8384` |
-| `https://garage.homelab.sudops.pl` | garage web UI `http://192.168.1.25:30186` |
+| `https://garage.homelab.sudops.pl` | garage's built-in web admin on the admin port `http://192.168.1.25:30190` (`/` redirects to `/ui/`; log in with an admin token) |
 | `https://s3.homelab.sudops.pl`, `https://<bucket>.s3.homelab.sudops.pl` | garage S3 `http://192.168.1.25:30188` (path style and virtual-host style) |
 | `https://truenas.homelab.sudops.pl` | the TrueNAS UI `https://192.168.1.25:8443` (self-signed; verification is skipped for this backend only) |
 | `https://traefik.homelab.sudops.pl` | Traefik's own dashboard (`api@internal`), basic auth |
 
-- **The fallbacks stay.** The plain-HTTP app ports (`:30070`, `:8384`, `:30186`, `:30188`) stay published (operator
+- **The fallbacks stay.** The plain-HTTP app ports (`:30070`, `:8384`, `:30188`, `:30190`) stay published (operator
   decision), and the TrueNAS UI answers directly on `https://192.168.1.25:8443` (and `http://192.168.1.25:8080`):
   `truenas-system` moves it off 80/443 (`truenas_ui_ports`) before `truenas-apps` runs, so Traefik can bind them. The
   proxy is never the only way into the UI. If Traefik is down, use the ports.

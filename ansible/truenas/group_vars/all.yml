@@ -460,15 +460,14 @@ truenas_ntp_servers:
 # -- but it is a real widening, so do not extend it further without revisiting.
 # NOTE the data path is unaffected: NFS is kernel-mounted by hostNetwork CSI
 # pods, so media traffic still rides the 10G backnet. Only Velero's S3 client
-# takes the 1G frontnet. Nothing here is secret: admin_token, rpc_secret
-# and web_ui_password are generated ON the box at create time and never leave it.
+# takes the 1G frontnet. Nothing here is secret: admin_token and rpc_secret
+# are generated ON the box at create time and never leave it.
 truenas_garage:
   app_name: garage
   train: community
-  version: "1.2.18"         # garage v2.5.0; the catalog keeps only its newest version (trap 5)
+  version: "1.3.1"          # garage v2.6.0; the catalog keeps only its newest version (trap 5)
   region: garage
   replication_factor: 1     # single node; this is a backup target, not a cluster
-  web_ui_username: admin
   run_as_uid: 568           # the TrueNAS apps account
   run_as_gid: 568
   cpus: 2
@@ -477,7 +476,6 @@ truenas_garage:
   # Address the CLUSTER uses to reach garage (pod-network path -> frontnet).
   s3_client_ip: 192.168.1.25
   ports:
-    web: 30186
     rpc: 30187
     s3: 30188
     s3_web: 30189
@@ -558,7 +556,7 @@ truenas_node_exporter:
   # interface nothing will scrape it from.
   listen_address: "192.168.1.25:9100"
   # 9100 is the node_exporter default and is free on this box (checked against
-  # `ss -lnt`: 22/80/111/139/443/445/2049/5357/6000/6999 and the 30186-30190
+  # `ss -lnt`: 22/80/111/139/443/445/2049/5357/6000/6999 and the 30187-30190
   # garage block are taken; 9100 is not).
   #
   # Textfile collector: the directory node_exporter reads *.prom from. Phase 2
@@ -632,7 +630,7 @@ truenas_node_exporter:
 truenas_syncthing:
   app_name: syncthing
   train: stable
-  version: "1.3.23"          # Syncthing 2.1.7; the catalog keeps only its newest version (trap 5)
+  version: "1.3.26"          # Syncthing 2.2.0; the catalog keeps only its newest version (trap 5)
   bind_ip: 0.0.0.0           # see BIND ADDRESS -- 192.168.1.25 is not in app.ip_choices
   ports:
     web: 8384                # the Syncthing default, not the app's 20910
@@ -677,7 +675,7 @@ truenas_paperless:
   app_name: paperless
   catalog_app: paperless-ngx
   train: community
-  version: "1.6.85"          # paperless-ngx 3.5.1; the catalog keeps only its newest version, so a fresh create needs the current one
+  version: "1.6.101"         # paperless-ngx 3.6.2; the catalog keeps only its newest version, so a fresh create needs the current one
   admin_user: admin
   admin_mail: paperless@homelab.sudops.pl   # required by the schema; no mail is sent
   # The image's own paperless uid/gid, NOT the apps account (568). The catalog
@@ -780,7 +778,7 @@ truenas_paperless_additional_envs: "{{ truenas_paperless.envs + (truenas_paperle
 truenas_traefik:
   app_name: traefik
   train: community
-  version: "1.0.41"          # Traefik v3.7.19; the catalog keeps only its newest version (trap 5), so bump before a fresh create
+  version: "1.0.48"          # Traefik v3.8.3; the catalog keeps only its newest version (trap 5), so bump before a fresh create
   run_as_uid: 568            # the catalog's minimum; reads the 0644 routing file, owns the acme dataset
   run_as_gid: 568
   ports:
@@ -811,7 +809,7 @@ truenas_traefik:
   routes:
     - { name: paperless, url: "http://192.168.1.25:{{ truenas_paperless.port }}" }
     - { name: syncthing, url: "http://192.168.1.25:{{ truenas_syncthing.ports.web }}" }
-    - { name: garage, url: "http://192.168.1.25:{{ truenas_garage.ports.web }}" }
+    - { name: garage, url: "http://192.168.1.25:{{ truenas_garage.ports.admin }}" }
     - { name: s3, url: "http://192.168.1.25:{{ truenas_garage.ports.s3 }}", bucket_wildcard: true }
     - { name: truenas, url: "https://192.168.1.25:{{ truenas_ui_ports.https }}", insecure_backend: true }
   dashboard_host: traefik.homelab.sudops.pl

@@ -1,7 +1,7 @@
 ---
 # Render test for garage's additional_options (no TrueNAS host). Asserts the
 # declared list and that every role task that reads or sends the garage config
-# is no_log (the live dict carries admin_token, rpc_secret, web_ui_password).
+# is no_log (the live dict carries admin_token and rpc_secret).
 #   cd ansible/truenas
 #   ansible-playbook -i localhost, -c local tests/garage-render.yml
 - name: garage additional_options render
@@ -50,7 +50,7 @@
         fail_msg: "not no_log or missing: {{ _g_tasks | default([]) | map(attribute='name') | list }}"
 
     # core.get_jobs records carry the job's arguments (the app payload, with
-    # admin_token, rpc_secret, web_ui_password), so the two garage readers need no_log.
+    # admin_token and rpc_secret), so the two garage readers need no_log.
     - name: Select the garage core.get_jobs reader tasks
       ansible.builtin.set_fact:
         _g_jobs: "{{ (_g_jobs | default([])) + [item] }}"

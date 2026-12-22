@@ -91,7 +91,7 @@
     argv: [openssl, rand, -hex, "32"]
   register: truenas_garage_secrets
   changed_when: false
-  loop: [admin_token, rpc_secret, web_ui_password]
+  loop: [admin_token, rpc_secret]
   loop_control:
     label: "{{ item }}"
   when: truenas_garage.app_name not in truenas_app_names
@@ -119,16 +119,12 @@
         garage:
           admin_token: "{{ _sec[0] | default('') }}"
           rpc_secret: "{{ _sec[1] | default('') }}"
-          web_ui_password: "{{ _sec[2] | default('') }}"
-          web_ui_username: "{{ truenas_garage.web_ui_username }}"
-          enable_web_ui_auth: true
           region: "{{ truenas_garage.region }}"
           replication_factor: "{{ truenas_garage.replication_factor | int }}"
         run_as:
           user: "{{ truenas_garage.run_as_uid | int }}"
           group: "{{ truenas_garage.run_as_gid | int }}"
         network:
-          web_port: { bind_mode: published, port_number: "{{ _port.web | int }}", host_ips: "{{ _bind }}" }
           rpc_port: { bind_mode: published, port_number: "{{ _port.rpc | int }}", host_ips: "{{ _bind }}" }
           s3_port: { bind_mode: published, port_number: "{{ _port.s3 | int }}", host_ips: "{{ _bind }}" }
           s3_web_port: { bind_mode: published, port_number: "{{ _port.s3_web | int }}", host_ips: "{{ _bind }}" }
@@ -208,7 +204,6 @@
     # offer individually.
     _want_ips: "{{ [] if truenas_garage.bind_ip == '0.0.0.0' else [truenas_garage.bind_ip] }}"
     _net:
-      web_port: { bind_mode: published, port_number: "{{ truenas_garage.ports.web | int }}", host_ips: "{{ _want_ips }}" }
       rpc_port: { bind_mode: published, port_number: "{{ truenas_garage.ports.rpc | int }}", host_ips: "{{ _want_ips }}" }
       s3_port: { bind_mode: published, port_number: "{{ truenas_garage.ports.s3 | int }}", host_ips: "{{ _want_ips }}" }
       s3_web_port: { bind_mode: published, port_number: "{{ truenas_garage.ports.s3_web | int }}", host_ips: "{{ _want_ips }}" }
@@ -220,8 +215,8 @@
 
 # garage s3 root domain. The create task sends no additional_options, so the live
 # config carries the catalog default. app.update replaces a sent top-level key
-# whole, so send the whole live garage dict (it carries admin_token, rpc_secret and
-# web_ui_password, which must survive) with only additional_options swapped. The
+# whole, so send the whole live garage dict (it carries admin_token and rpc_secret,
+# which must survive) with only additional_options swapped. The
 # garage container restarts: Velero and Loki see seconds of S3 errors and retry.
 - name: Reconcile the garage s3 root domain (additional_options)
   ansible.builtin.command:

@@ -185,7 +185,7 @@
         that:
           - _urls.paperless == 'http://192.168.1.25:30070'
           - _urls.syncthing == 'http://192.168.1.25:8384'
-          - _urls.garage == 'http://192.168.1.25:30186'
+          - _urls.garage == 'http://192.168.1.25:30190'
           - _urls.s3 == 'http://192.168.1.25:30188'
           - _urls.truenas == 'https://192.168.1.25:8443'
           - (_services | dict2items | selectattr('value.loadBalancer.serversTransport', 'defined') | map(attribute='key') | list) == ['truenas']
