@@ -525,3 +525,7 @@ chunks written through `loki.s3.homelab.sudops.pl` read back.
 after the roll, so served from chunks in garage) and it returned lines ("Loki ok"). An earlier screenshot of the
 audit dashboard over the last 30 minutes did not count: that range is still served from the ingesters' memory.
 Every check of the plan has passed.
+
+## 2026-12-22 — `garage.homelab.sudops.pl` moves to garage's built-in UI
+
+Garage catalog 1.3.1 (v2.6.0) removed the third-party web UI container on port 30186. The `garage` route now points at the admin port, `http://192.168.1.25:30190`, where garage serves its own web admin (`/` redirects to `/ui/`; login with an admin token). Commit `fe4aa69`; the playbook run that wrote the new routing file reported `changed=2`. The blackbox probe for `https://garage.homelab.sudops.pl/` returned 200 after one redirect at 10:46:46Z. The plain-HTTP fallbacks are now `:30070`, `:8384`, `:30188` and `:30190`. Upgrade record: `blog/blog-truenas-migration-draft.md`, 2026-12-22.

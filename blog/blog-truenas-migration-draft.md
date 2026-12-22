@@ -5858,3 +5858,39 @@ nfs.get_nfs4_clients 192.168.10.2, .3, .4
 ```
 
 ArgoCD apps all Synced/Healthy and every certificate Ready afterwards. `AppUpdate` is a catalog app update offered and is unrelated to the OS update.
+
+## 2026-12-22 — catalog app updates: syncthing, paperless, traefik, garage
+
+After the OS update the Apps screen offered four app updates (`AppUpdate` alert). Versions from `app.query` and `app.upgrade_summary`:
+
+| app | catalog | upstream |
+|---|---|---|
+| syncthing | 1.3.23 → 1.3.26 | 2.1.7 → 2.2.0 |
+| paperless | 1.6.85 → 1.6.101 | paperless-ngx 3.5.1 → 3.6.2 |
+| traefik | 1.0.41 → 1.0.48 | v3.7.19 → v3.8.3 |
+| garage | 1.2.18 → 1.3.1 | v2.5.0 → v2.6.0 |
+
+To see what each catalog bump changed, I diffed a sparse clone of `truenas/apps` between the commits that set each version (`git log` on each `app.yaml`):
+
+- **syncthing, traefik:** their templates only gained `declare_risk` lines; the change is the upstream image. Syncthing 2.2.0 fixes a peer receiving block data sent to another peer and has no upgrade notes; TLS 1.3-only is in 2.2.1-rc, not here. Traefik 3.8 moves to lego v5 (v5.10.3 still reads `CF_DNS_API_TOKEN`), stops requiring recursive-nameserver propagation for DNS-01 by default, and changes TLS-options defaults, servers-transport fallback and basicAuth limits. Our routing file sets no TLS options, uses an `insecureSkipVerify` servers transport (no `tls:` block) and a non-empty htpasswd, so none of that applies.
+- **paperless:** image 3.6.2, minor bumps of Postgres 18.7, Valkey 9.2.2 and Tika 3.4. The healthcheck now sends `Host: localhost`, which our `PAPERLESS_ALLOWED_HOSTS` already lists. 3.6.0 rebuilds the search index (tantivy 0.27) on first start.
+- **garage:** catalog 1.3.x ("use the built in ui instead of 3rd party", truenas/apps#6763) drops the third-party web UI container on port 30186 and adds migration `remove_web`, which pops `network.web_port` and `garage.{enable_web_ui_auth,web_ui_username,web_ui_password}`. Garage v2.6.0 (57 commits since v2.5.0 on the `deuxfleurs-org/garage` mirror; the forge blocked automated reads) brings S3 fixes (ListObjects with StartAfter, ListMultipartUploads, PutObject cancellation, CopyObject quota), connection timeouts, a SQLite `journal_size_limit`, and a built-in web admin on the admin port: `/` redirects to `/ui/`, which serves embedded files, and the SPA calls `/v2/*` on the same origin with a Bearer token. No metadata migration.
+
+The operator applied syncthing, paperless and traefik from the Apps screen. The Traefik restart cost about a minute of S3: Velero's BSL failed validation at 10:33:43Z with `dial tcp 192.168.1.25:443: connect: connection refused` and was Available again at 10:34:49Z; Loki logged one flush error at 10:33:39Z. Every `*.homelab.sudops.pl` name answered through the blackbox probe afterwards.
+
+Garage needed code first, because our Traefik route `garage.homelab.sudops.pl` pointed at port 30186 and the role still sent the removed values. Commit `fe4aa69` (plan Opus-reviewed): the role stops generating `web_ui_password` and sending `web_ui_*` and `network.web_port`; group_vars drops `web_ui_username` and `ports.web` and points the `garage` route at the admin port 30190; the render test `tests/traefik-render.yml` expects 30190; all four catalog pins move to the new versions. `--syntax-check` and both vault-free render tests passed (`ok=21`, `ok=7`, `failed=0`).
+
+Sequence, with the cluster-side watcher running from 10:42:48Z:
+
+| time (UTC) | step |
+|---|---|
+| ~10:43 | operator: Apps → garage → Update |
+| 10:43:56 | 3 Loki flush errors (garage restart); the BSL stayed Available |
+| 10:44:32 | `s3` and `loki.s3` probes 403 again (anonymous, as before); `garage` 502, expected until the route moved |
+| | box: garage RUNNING `v2.6.0_1.3.1`; `app.rollback_versions garage` lists `1.2.18` |
+| ~10:46 | operator: `ansible-playbook -i inventory.yml playbook.yml --ask-vault-pass` → `ok=88 changed=2 failed=0` |
+| 10:46:46 | `garage` probe 200 after one redirect (`/` → `/ui/`); BSL validated Available 10:46:10Z |
+
+The new UI logs in with an admin token in the browser. The old UI sat behind htpasswd and kept the token server-side. This is not a network widening (port 30190 was already published on all interfaces, and Traefik puts TLS in front of it), but the master `admin_token` is now something a person types; a scoped token from `/v2/CreateAdminToken` is the alternative.
+
+Rollback, if ever needed: Apps → garage → Roll Back to 1.2.18 (the stored 1.2.18 values still carry the web settings), then revert `fe4aa69` and re-run the playbook. A fresh create at 1.2.18 is impossible: the catalog keeps only its newest version.
