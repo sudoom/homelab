@@ -35,36 +35,7 @@ Pin these when generating manifests or commands — mismatched versions are the 
 
 ## Repository layout
 
-```
-.
-├── bootstrap/
-│   ├── phase0/              # One-time manual bootstrap: CatalogSource, GitOps operator, RBAC, root App
-│   └── root-app/            # Helm chart that generates all child Applications
-│       ├── values.yaml      # ← central registry of managed apps (enable/disable + sync wave)
-│       └── templates/applications.yaml
-├── components/              # Everything ArgoCD deploys; one Helm chart per component
-│   ├── cluster-topology/    # Wave 0 — node labels, failure domains
-│   ├── operators/           # Wave 1 — OLM Subscriptions (cert-manager, NMState)
-│   ├── cluster-config/      # Wave 2 — ClusterIssuer, Certificates, NNCPs
-│   └── storage/             # Wave 3+ — storage + TLS consumers
-├── ansible/                 # Non-cluster home infra, NOT ArgoCD-managed (see below)
-│   ├── CLAUDE.md            # ansible rules; Claude Code loads it when a file under ansible/ is read
-│   ├── technitium/          # Technitium DNS Server — dns-master + dns-slave (2× RPi 3B+), CLUSTERED
-│   └── truenas/             # TrueNAS SCALE NAS config via midclt over SSH (replacing the Synology)
-├── macmini/                 # Mac mini (192.168.1.3) helpers installed by hand with their own install.sh (ollama-think-proxy)
-├── blog/                    # Working notes / draft posts — see "Blog notes" rule below
-├── bugs/                    # Drafted upstream-issue bodies (filing-ready)
-├── backlog/                 # Long write-ups of unbuilt TODO items; README TODO is the index
-├── tests/                   # Manual-apply test artifacts not yet promoted to a chart
-├── data/                    # Captured benchmark / SMART / log artifacts referenced from blog drafts
-│                            # └── storage-throughput.md — ALL measured throughput figures, with conditions
-├── docs/superpowers/        # GITIGNORED — local specs and plans while work is in flight; the design record goes to blog/ afterwards
-├── .claude/
-│   ├── settings.json        # Tracked: read-only allowlist + guardrail deny list (settings.local.json is not)
-│   └── skills/              # On-demand instructions split out of this file — cluster-health,
-│                            # network-change, rook-ceph (+ teardown.md, disk-ops.md), upstream-pr
-└── CLAUDE.md
-```
+Top-level directories are self-describing (`ls`). Not derivable: `docs/superpowers/` is GITIGNORED (local specs and plans while work is in flight; the design record goes to `blog/` afterwards), `data/storage-throughput.md` holds ALL measured throughput figures with their conditions, and `.claude/settings.json` is tracked while `settings.local.json` is not. Skills in `.claude/skills/`: cluster-health, network-change, rook-ceph (+ `teardown.md`, `disk-ops.md`), upstream-pr, olm-catalogs, obsidian-vault.
 
 **Never write `$` followed by a digit in a `.claude/skills/*/SKILL.md`** (awk fields like `$2`, shell positional
 args): Claude Code substitutes the skill's invocation arguments into `$1`, `$2`, … when it loads the skill, so the
@@ -99,33 +70,19 @@ command arrives mangled. Use jsonpath filters or `grep` instead. Reference files
 
 ### App-of-apps + sync waves
 
-The root app at `bootstrap/root-app/` reads `values.yaml` and renders one `Application` per enabled entry. Sync waves enforce ordering:
-
-- **Wave 0** — Cluster topology (node labels, failure domains)
-- **Wave 1** — Operators via OLM (Subscription only)
-- **Wave 2** — Cluster config that depends on operator CRDs (ClusterIssuer, Certificates, NNCPs)
-- **Wave 3** — TLS consumers (IngressController default cert, APIServer serving cert) + storage
-
+The root app at `bootstrap/root-app/` reads `values.yaml` and renders one `Application` per enabled entry; each entry's sync wave orders them (topology 0, operators 1, config that needs operator CRDs 2, TLS consumers and storage 3).
 For operators bringing CRDs, use **intra-chart** sync-wave annotations: `Subscription` at wave 1, CR (`Certificate`, `NodeNetworkConfigurationPolicy`, …) at wave 5. This avoids CRD-not-yet-installed races on first sync.
-
-### Sync policy (default for all managed Applications)
-
-`automated` (prune + selfHeal), `ServerSideApply=true`, `SkipDryRunOnMissingResource=true`, `CreateNamespace=true`, retry 5× with exponential backoff (5s → 3m).
 
 Argo CD hooks are outside the app's diff, so a value used only by a hook needs a non-hook carrier (e.g. a hash annotation on a normal resource) or the change never syncs (logging-stack, 2026-11-06).
 
 ### OLM catalogs
 
-- `okderators` (`quay.io/okderators/catalog-index:5.0`, since 2026-11-10) — OKD community operators. Use for **GitOps**, **the Kube Descheduler** (since 2026-12-14), **cert-manager** (since 2026-12-15) and **NMState** (since 2026-12-16: `kubernetes-nmstate-operator.v5.0.0-2026-11-30-103814`, catalog-index #75, same source tree as our test build, reached by a re-subscribe; soak passed 2026-12-17, test catalog `okd-test-nmstate` and its zot images removed).
-- `okd-test-logging` — **Logging and Loki no longer come from `okderators`:** their Subscriptions use the test CatalogSource `okd-test-logging` (`components/operators/logging-test-catalog/`, a zot image under `okd-test/`; installed 6.6.0-2026-11-24-190056 since 2026-11-25, built from Red Hat's 6.6.2 commits by the reworked pipeline PRs #35–#38; soak passed 2026-11-26) until okderators publishes 6.6, so a zot outage or data loss stops logging pods from restarting.
-- **Every okderators and test-catalog Subscription is `installPlanApproval: Manual`:** cert-manager, gitops, cluster-logging, loki, oadp, kube-descheduler, NMState; do not revert that; on Automatic a catalog tag change (e.g. `catalog-index:5.0` moving to a new digest) auto-upgrades all of them at once, including the operator running ArgoCD. **CNPG and grafana-operator are `Automatic` since 2026-12-15 (operator decision; Manual 2026-11-10 to 2026-12-15)**: their catalogs (`operatorhubio-catalog`, `community-operators`) roll new versions in unsupervised, **minor releases included** (CNPG `stable-v1` went 1.30.2 → 1.30.3 → 1.31.0 on its own on 2026-12-15), and a CNPG operator upgrade rolls every Postgres cluster with `primaryUpdateMethod: switchover`: two primary handovers per cluster per upgrade, a few seconds each (all run 2 instances). **A CNPG minor can break restores without any alert:** 1.31.0 moved recovery into an init container and barman-cloud plugin v0.13.0 could not serve it (`no plugin supports the restore job hooks capability`) from 2026-12-15 until plugin v0.16.0 on 2026-12-21 (`components/operators/cnpg-barman-plugin/`, vendored, bumped by hand; Renovate opens a `REMINDER, do not merge:` PR per plugin release). After any CNPG minor upgrade, re-run the R2 restore drill `tests/immich-postgres-restore-drill.yaml`.
-- `operatorhubio-catalog` — upstream OperatorHub.io (`quay.io/operatorhubio/catalog:latest`). Use for **CNPG**, and it is NMState's rollback target (v0.87.0, `components/operators/nmstate/README.md`). In `bootstrap/phase0/01_catalog_source.yaml` with a **24h** registry poll, because every new digest of `:latest` left another index image on the catalog pod's node, node5, which carries mon c (README TODO "Stop the catalog image churn").
-- `okd-test-oadp` — **OADP**: our okderators 1.6 test build (`oadp-operator.v1.6.0-2026-11-02-205027`) from the zot catalog in `components/operators/oadp-test-catalog/`, until okderators publishes 1.6 (README TODO "OKD 5.0 follow-ups"). Like logging, a zot outage stops OADP pods (operator, Velero, node-agent) from restarting.
-- **The Kube Descheduler** comes from `okderators` again since 2026-12-14 (`clusterkubedescheduleroperator.v5.4.0-2026-11-24-165454`, cap 5.1, reached by a re-subscribe because the test CSV was outside the channel's `replaces` chain). Soak and eviction check passed 2026-12-15; the test catalog `okd-test-descheduler` was removed the same day. It never evicts pods in `openshift-*`, `kube-system` or `hypershift`, by design. 5.4 adds NetworkPolicy `descheduler-operand` (ingress 10258 from monitoring namespaces only), so the `oc get --raw …/services/https:metrics:10258/proxy/metrics` read times out from apiservers on other nodes: read the metrics with PromQL, where the metric's own `namespace` label is `exported_namespace`.
-- `community-operators` — a different source: Red Hat's `community-operator-index`, owned by the marketplace operator (240m poll, not ours to change). Used only by **grafana-operator**.
-- **The okderators build chain is per-OKD-release.** `okd-operator-pipeline` has `main` plus `release-4.18`/`release-4.20`/`release-4.21`/`release-4.22` branches and no `release-5.0` (checked with `gh` 2026-11-20): **`main` builds OKD 5.0**, `release-4.22` builds 4.22. Same for `okderators-catalog-index`, which has its own `release-4.1x`/`release-4.21`/`release-4.22`/`release-5.0` branches; the cluster reads `release-5.0` (`catalog-index:5.0`). A fix lands on every branch whose catalog it must reach: a `main`-only fix does not reach a release branch's catalog.
-- **A submodule's `.gitmodules` `branch =` is NOT what gets built.** `submodule_reset()` in the pipeline's `common.sh` ignores its `branch` argument and resets each submodule to the **recorded gitlink hash**; only `update` (not run by default) consults the branch. So a repo can declare `branch = release-4.21` while the gitlink is a 4.20 commit and every build silently produces 4.20 content. **When checking what an operator is pinned to, resolve the gitlink against the upstream branches (`gh api repos/<o>/<r>/compare/<branch>...<sha>`), don't read `.gitmodules`.**
-- **OLM v1 (catalogd + operator-controller) is installed and unused.** Every operator here is an OLM v0 `Subscription`. The three Red Hat default `ClusterCatalog`s (`openshift-redhat-operators`, `-certified-operators`, `-redhat-marketplace`) are held at `availabilityMode: Unavailable` by `components/cluster-config/olm-v1-catalogs/` — no entitlement for their content, and the redhat one leaked catalog temp dirs into operator-controller's emptyDir on node5 until Ceph raised `MON_DISK_LOW` (upstream fix operator-framework/operator-controller#2574; record `blog/blog-olm-v1-catalogs-draft.md`). `openshift-community-operators` stays Available. Do not "fix" the Unavailable catalogs back; do not confuse them with the OLM v0 `CatalogSource`s in `openshift-marketplace`, which are untouched.
+Which operator comes from which catalog, the okderators build chain, OLM v1 and the image-build rules live in the `olm-catalogs` skill: **load it before any Subscription, CatalogSource, CSV or InstallPlan change, re-subscribe, operator-bump review or okderators pipeline work.**
+
+- Catalogs: `okderators` (GitOps, Descheduler, cert-manager, NMState), the zot test catalogs `okd-test-logging` (Logging, Loki) and `okd-test-oadp` (OADP), `operatorhubio-catalog` (CNPG), `community-operators` (grafana-operator).
+- **Every okderators and test-catalog Subscription is `installPlanApproval: Manual`; do not revert that.** On Automatic a catalog digest change upgrades all of them at once, including the operator running ArgoCD.
+- **CNPG and grafana-operator are `Automatic` since 2026-12-15 (operator decision).** A CNPG minor can break restores without any alert (1.31.0 vs barman-cloud plugin v0.13.0, 2026-12-15 to 2026-12-21): **after any CNPG minor upgrade, re-run the R2 restore drill `tests/immich-postgres-restore-drill.yaml`.**
+- OLM v1's three Red Hat `ClusterCatalog`s are held `Unavailable` on purpose (`components/cluster-config/olm-v1-catalogs/`); do not "fix" them back.
 
 ### Operator patterns
 
@@ -209,15 +166,6 @@ Render the root app itself to inspect generated `Application` resources:
 ```bash
 helm template root-app bootstrap/root-app/ -f bootstrap/root-app/values.yaml
 ```
-
-## Adding a new ArgoCD-managed component
-
-1. Create the Helm chart at `components/<category>/<name>/` (`operators`, `cluster-config`, `storage`, `cluster-topology`).
-2. Add an entry in `bootstrap/root-app/values.yaml` with `enabled: true` and the correct sync wave.
-3. Render `bootstrap/root-app/` locally and confirm the generated `Application` looks right.
-4. If it installs an operator with CRDs: `Subscription` at wave 1, CRs at wave 5 (intra-chart annotations).
-5. Run the full validation workflow above.
-6. Commit directly to `master`; ArgoCD picks it up on its next poll.
 
 ## Debugging order of operations
 
@@ -309,18 +257,7 @@ Write the change plainly: what changed, why, how it was checked; no debugging na
 skill (`.claude/skills/upstream-pr/SKILL.md`) before drafting any upstream PR, issue or comment** — it holds the
 full writing rules.
 
-**Container image builds run on the cluster, not on the Mac (operator, 2026-10-20).** Any build of operator or
-other container images (okd-operator-pipeline `build.sh`, bundles, test catalogs) runs as a one-off Job on this
-cluster: the nodes are amd64 like upstream's CI runners, so the images can also be installed here, while the Mac is
-arm64 and emulating amd64 is far too slow. Shape: a throwaway namespace; podman in a pod, which needs the `privileged` SCC (image: our own zot copy `okd-test/podman/stable:v5.8.9-2026-10-26@sha256:68e44184…`, because quay expires old `podman/stable` digests; why and how to refresh it under a new dated tag: `tests/okderators-logging-build/README.md`); build storage on a
-temporary `ceph-nvme-block` PVC, never node root disks (each carries a mon, and node5's has crossed the
-`MON_DISK_LOW` line twice); images pushed to zot under `okd-test/`, never under a path that matches a real upstream
-repository (zot is the cluster's pull-through mirror for quay.io, docker.io, ghcr.io and registry.k8s.io, so such a
-push would shadow the real image cluster-wide). zot's PVC is 48 GiB: measure after
-a build and delete test images when done, because a full zot breaks image pulls for the whole cluster. The Job
-manifests live under `tests/`; the operator applies and deletes them. Expect roughly 3× longer builds while the
-`powersave-experimental` Tuned pins cores at minimum frequency. Local tools for the Mac itself (e.g. the patched
-`immich-go`) still build on the Mac.
+**Container image builds run on the cluster, not on the Mac (operator, 2026-10-20)**: a one-off Job in a throwaway namespace, images pushed to zot under `okd-test/` only, never under a path that matches a real upstream repository. **Load the `olm-catalogs` skill** for the full shape before any build.
 
 ## Commit and branch conventions
 
@@ -437,39 +374,6 @@ Whenever you change something that a `README.md` describes, update that README i
 
 Treat outdated READMEs the same as undocumented sessions — a regression to flag.
 
-## Companion knowledge base — Obsidian vault
+## Companion knowledge base and the public blog
 
-This codebase pairs with a personal+work Obsidian vault that holds long-form context this repo's CLAUDE.md / READMEs intentionally don't.
-
-- **Vault path:** `/Users/vadzimdziadziulia-laptop/Library/Mobile Documents/iCloud~md~obsidian/Documents/Notatki/`
-- The vault is its own git repo with auto-commit on save; iCloud handles cross-device sync.
-
-### What lives there (not here)
-
-- **Decisions journal** for homelab work — `_memory/chats/homelab/YYYY-MM-DD-<topic>.md`. Use for non-trivial decisions whose "why" is worth preserving past a commit message (drive choice, NAS migration plan, capacity sizing).
-- **Synthesized knowledge** — `wiki/{sources,entities,concepts,domains}/` — built up over time from `/wiki-ingest` of READMEs, ADRs, conversations.
-- **Operating-state notes** — `Infrastructure/Homelab.md` (IP plan, VLAN plan, rack layout, port plan). Excalidraw diagram lives in `Excalidraw/`.
-- **Navigation back to this repo** — `Infrastructure/Homelab repo.md` (where in the codebase to look for what).
-
-### When to read from the vault from here
-
-- Looking for the **rationale** behind a hardware/architecture decision that isn't obvious from the manifests (e.g., "why these NVMe drives", "why this VLAN plan"). The commit message usually points; the decision lives in vault `_memory/chats/homelab/`.
-- Looking for **operating state** the repo doesn't track — what's racked vs on the shelf, last burn-in date, drive serials.
-- Looking for **cross-domain context** the repo doesn't own (interactions with personal finance buckets, broader IP plan beyond the cluster, etc.).
-
-### When to write to the vault from here
-
-- After a non-trivial homelab decision: file a `_memory/chats/homelab/YYYY-MM-DD-<topic>.md` chat-memory note (preferred via vault `/save`; or write directly with the frontmatter required by the vault's `CLAUDE.md`).
-- After a meaningful architectural change: trigger `/wiki-ingest` against the changed README or component from within the vault.
-
-### Read permissions
-
-This repo's `.claude/settings.json` whitelists `Read(~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Notatki/**)`; the vault's `.claude/settings.json` whitelists `Read(~/Projects/homelab/**)`. **Absolute paths in a permission rule need `~/` or `//` — a single leading `/` is relative to the project root.** **One `Read(path)` rule covers every file-reading tool (Read, Glob, Grep) — separate `Glob(path)`/`Grep(path)` entries are no-ops** and Claude Code warns about them at startup. Native Read works on absolute paths in both directions — no MCP needed for cross-repo reads.
-
-### Downstream: the published blog (sudops.pl)
-
-The `blog/*-draft.md` files in this repo are the **upstream raw material** for the public homelab blog at **[sudops.pl](https://sudops.pl)** — repo `/Users/vadzimdziadziulia-laptop/Projects/sudops.pl` ([sudoom/sudops.pl](https://github.com/sudoom/sudops.pl), Astro).
-
-- Pipeline: this repo's `blog/*-draft.md` (raw session chronology) → `sudops.pl/posts/*.md` (gitignored raw draft) → `sudops.pl/src/content/blog/*.mdx` (published).
-- The blog repo reads THIS repo for ground truth (manifests, versions, commands) and the vault for the "why". You don't push to the blog from here — keep the drafts current per the "Blog notes" rule above; the blog repo pulls from them.
-- Same secret-hygiene rule applies: drafts feed a public site, so never put real tokens/keys/kubeconfigs in `blog/*-draft.md`.
+The Obsidian vault holds the decisions journal, the wiki and operating state the repo doesn't track (IP/VLAN/rack plan, drive serials); `blog/*-draft.md` feeds the public blog sudops.pl, so never put secrets in a draft. **Load the `obsidian-vault` skill** for the vault paths, when to read or write it, the cross-repo read permissions and the blog pipeline.
