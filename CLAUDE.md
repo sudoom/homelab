@@ -24,11 +24,11 @@ Pin these when generating manifests or commands — mismatched versions are the 
 
 | Tool            | Version        | Notes                                                                 |
 |---|---|---|
-| OKD             | **5.0.0-okd-scos.8** (since 2026-11-20) | Kube API **1.36**. **Update service:** Cincinnati `https://updates.okd.io/api/updates/graph`, channel `stable-5.0`. Updates use the runbook `tests/okd-5.0-upgrade/` (reused for 5.0.z, no minimum age); the cluster-health sweep reports running and offered versions. **etcd automatic defrag is OFF since 2026-11-10** (ConfigMap `openshift-etcd-operator/etcd-disable-defrag`, condition `DefragControllerDisabled=True`) because of okd#2384 (members diverge after the automatic defrag on 3-master 5.0). scos.8 does not carry the fix. Re-enable only once a build with the fix runs here: `oc -n openshift-etcd-operator delete configmap etcd-disable-defrag`. **Never run a manual `etcdctl defrag` on 5.0 while okd#2384 is open** (every 5.0 defrag takes the non-blocking path). Consequence: `etcdDatabaseHighFragmentationRatio` (warning) fires and is left firing on purpose, not silenced (operator) — known, not actionable while defrag is off; the 8 GiB backend quota is the limit that matters. The etcd consistency check `tests/okd-5.0-upgrade/etcd-consistency.sh` (operator-run) is not scheduled; re-run it after any etcd-operator restart. `Upgradeable` is True since 2026-12-14: no installed CSV caps below 5.1 (the descheduler, the last one, moved to the official okderators build capped at 5.1). 5.1 itself is not released yet; its open items are README TODO "OKD 5.0 follow-ups" (5). Logging and Loki stopped blocking on 2026-11-25 (the reworked 6.6.0 build caps at 5.1). Record: `blog/blog-okd-5.0-upgrade-draft.md` (and `blog/blog-okd-4.22-upgrade-draft.md` for the previous hop). |
+| OKD             | **5.0.0-okd-scos.8** (since 2026-11-20) | Kube API **1.36**. **Update service:** Cincinnati `https://updates.okd.io/api/updates/graph`, channel `stable-5.0`. Updates use the runbook `tests/okd-5.0-upgrade/` (reused for 5.0.z, no minimum age); the cluster-health sweep reports running and offered versions. **etcd automatic defrag is OFF since 2026-11-10** (ConfigMap `openshift-etcd-operator/etcd-disable-defrag`, condition `DefragControllerDisabled=True`) because of okd#2384 (members diverge after the automatic defrag on 3-master 5.0). scos.8 does not carry the fix. Re-enable only once a build with the fix runs here: `oc -n openshift-etcd-operator delete configmap etcd-disable-defrag`. **Never run a manual `etcdctl defrag` on 5.0 while okd#2384 is open** (every 5.0 defrag takes the non-blocking path). Consequence: `etcdDatabaseHighFragmentationRatio` (warning) fires and is left firing on purpose, not silenced (operator) — known, not actionable while defrag is off; the 8 GiB backend quota is the limit that matters. The etcd consistency check `tests/okd-5.0-upgrade/etcd-consistency.sh` (operator-run) is not scheduled; re-run it after any etcd-operator restart. No installed CSV caps below 5.1, so `Upgradeable` should be True. 5.1 itself is not released yet; its open items are README TODO "OKD 5.0 follow-ups" (5). Record: `blog/blog-okd-5.0-upgrade-draft.md` (and `blog/blog-okd-4.22-upgrade-draft.md` for the previous hop). |
 | Helm            | local **v4.3.0**; ArgoCD uses its own bundled Helm (**4.2.4** since 2026-10-22) | GitOps 1.22 bundles Helm 4.2.4. A local `helm template` can still differ from what ArgoCD renders, so check a version-sensitive change with `oc diff` against live. Helm v2 syntax is invalid; no Tiller |
 | ArgoCD          | **v3.5.5+a5038b0** (official okderators GitOps 1.22, CSV `gitops-operator.v1.22.0-2026-11-06-221018`) | The operator comes from `okderators` (Subscription `bootstrap/phase0/02_gitops_operator.yaml`, Manual). The Argo CD images are pinned by digest on quay; zot does not cache digest-only pulls, so they need quay.io reachable through the mirror fallback. Server-side apply + sync-wave annotations used throughout. **The ArgoCD CR carries a hand-applied CephCluster health override** (`bootstrap/phase0/06_argocd_cephcluster_health.yaml`, applied 2026-10-22): Argo CD 3.3+ maps Ceph `HEALTH_WARN` to Degraded, which would fail every `rook-ceph-cluster` multi-wave sync on this permanently-WARN Ceph. The CR is operator-defaulted, not in git, so re-apply the patch after any GitOps reinstall (`bootstrap/phase0/readme.md`, Step 8) |
 | OLM             | OKD-bundled    | `okderators` + `operatorhubio-catalog` CatalogSources (both in `bootstrap/phase0/01_catalog_source.yaml`), plus the marketplace-managed `community-operators` (`community-operator-index:v5.0`) and two zot test catalogs (`okd-test-logging`, `okd-test-oadp`) |
-| cert-manager    | **v1.21.3** (operator CSV `cert-manager-operator.v1.21.0-2026-11-24-165354`, official okderators build) | OLM from `okderators` (`alpha`, Manual) since 2026-12-15 (catalog-index #73; re-subscribe off our test build, which ran from 2026-11-22; soak passed 2026-12-16, test catalog and its zot images removed). 1.21 supports Kube 1.33–1.36; OKD 5.1 brings Kube 1.37, outside that matrix (README TODO "OKD 5.0 follow-ups" (5)). The 1.21 operator can create MachineConfigs (alpha HTTP01Proxy, off by default) and must never have that gate enabled. Rollback: `components/operators/cert-manager/README.md`; follow-ups in README TODO "OKD 5.0 follow-ups" (4)(d). The parked Helm fallback (branch `cert-manager-helm-fallback`) can be retired; deleting the branch is the operator's call. |
+| cert-manager    | **v1.21.3** (operator CSV `cert-manager-operator.v1.21.0-2026-11-24-165354`, official okderators build) | OLM from `okderators` (`alpha`, Manual). 1.21 supports Kube 1.33–1.36; OKD 5.1 brings Kube 1.37, outside that matrix (README TODO "OKD 5.0 follow-ups" (5)). The 1.21 operator can create MachineConfigs (alpha HTTP01Proxy, off by default) and must never have that gate enabled. Rollback: `components/operators/cert-manager/README.md`; follow-ups in README TODO "OKD 5.0 follow-ups" (4)(d). The parked Helm fallback (branch `cert-manager-helm-fallback`) can be retired; deleting the branch is the operator's call. |
 | oc / kubectl    | client **4.22.22** against a **5.0** cluster (one minor behind; a 5.0 client is a follow-up) | Prefer `oc` for OpenShift-only kinds (Route, SCC, ImageStream) |
 | kubeconform     | latest         | Use with OpenShift CRD schema location (see Validation)               |
 | Renovate        | GitHub App     | Handles image tag bumps; PRs labeled `dependencies`                   |
@@ -217,12 +217,13 @@ with a rule below, the repo rule wins and I say which one I am following and why
   "no drain headroom" and "30-minute cap" rules rather than replacing them.
 - **`requesting-code-review` / `receiving-code-review`** — upstream PR work, and any change to a chart that a
   degraded-window procedure depends on.
-- **Agents — use them as much as possible (operator, 2026-10-14).**
-  Execute a written plan with `subagent-driven-development`, and hand research, broad code search, reviews and
-  other independent work to the Agent tool (`dispatching-parallel-agents` when several pieces are independent).
-  Subagents work on `master` like I do, with no worktree and no branch (rule below), and never push. Every
-  dispatch prompt repeats the rules its task touches: secrets, the commit message style, no `Co-Authored-By`
-  trailer. The Workflow tool's multi-agent scripts are not covered by this and still need the operator's ask.
+- **Agents: delegate when the work splits.**
+  Use the Agent tool for large, independent pieces: research across several sources, wide multi-file investigations, a
+  written plan with separable tasks (`subagent-driven-development`, `dispatching-parallel-agents`). Do work directly
+  when it takes a handful of tool calls. The review rules below still apply.
+  Subagents work on `master` like I do, with no worktree and no branch (rule below). They stage and report; they never
+  commit or push. Every dispatch prompt repeats the rules its task touches, such as secrets and staging only.
+  The Workflow tool's multi-agent scripts are not covered by this and still need the operator's ask.
 - **Every proposed plan gets an Opus review (operator, 2026-11-02; reviewer model changed from Fable to Opus on
   2026-11-20: "remove fable as mandatory reviewer (keep opus)").** Anything I ask the operator to approve as a plan (a
   plan, a design, a spec, a runbook), whether it sits in a file or in chat, gets one read-only review agent with
@@ -263,13 +264,13 @@ full writing rules.
 
 - Commit directly to `master` — ArgoCD watches it. No feature branches and no PRs for this repo; the only branches are upstream-contribution clones and the parked `cert-manager-helm-fallback`.
 - **Commits and SSH pushes need the operator's YubiKey (since 2026-11-16).** Commits are SSH-signed with a hardware key, which needs a touch and sometimes a PIN, so I cannot commit or push. I stage as I go, and at each break point (always at "call it") I hand over one command for the operator's own terminal that chains the commits and the push. Not with `!`: that has no TTY, so the PIN prompt fails. Subagents stage and never commit. No commits through the GitHub API with a token (rejected 2026-11-17).
-- Commit messages: `<scope>: <imperative summary>` — e.g. `cert-manager: bump to v1.16.2`, `root-app: add monitoring stack`, `storage: enable fd-b zone`.
+- Commit messages: `<scope>: <imperative summary>` — e.g. `cert-manager: bump to v1.16.2`, `root-app: add monitoring stack`, `storage: enable fd-b zone`. No `Co-Authored-By` trailer.
 - One logical change per commit. The rendered-manifest diff should be predictable from the message alone.
 - Renovate PRs (label `dependencies`) are reviewed, not rewritten.
 
 ## Communication preferences
 
-- Be concise and technically precise. Skip hedging, flattery, and recap of what I just said.
+- Be technically precise. Skip hedging, flattery, and recap of what I just said.
 - Surface trade-offs honestly. If there's a simpler or more idiomatic approach than what I asked for, say so before implementing.
 - When proposing a change, include the exact commands to validate it locally.
 - Cite OKD, Helm, ArgoCD, or cert-manager docs by version when version-specific behavior matters.
@@ -304,7 +305,6 @@ Verdict rules and the `gh` commands: `cluster-health` skill.
 ## Session hygiene
 
 - **Minimize Bash output tokens.** Long sessions on this repo routinely eat 20%+ of context on diagnostic dumps. Pipe through `head`, `tail`, `grep`, `awk` to extract only the lines that drive a decision. For files, use `Read` with `offset`/`limit` instead of `cat`. Specifically avoid: `oc describe pod ...` without a grep filter (the events tail is what matters, the spec block isn't), `oc get xxx -o yaml` for anything bigger than a small CR (jsonpath-targeted reads instead), `oc adm top` or `ceph -s` dumps where a single-line jsonpath would do.
-- Before the context window is compacted, run `/export` to preserve the full conversation.
 - When diagnosing a live issue, paste real `oc` / `argocd` output into chat rather than describing it — diagnoses from raw output are much better than from paraphrase.
 - **At session start and immediately after a context compaction**, re-read the markdown files that carry working state, in this order — don't rely on the post-compaction summary alone:
   1. `CLAUDE.md` (this file) — rules may have tightened since the snapshot.
@@ -330,7 +330,7 @@ expected clean. Each pass is its own commit. End with a one-paragraph session le
 
 Every session that diagnoses an issue, changes infrastructure, or runs a non-trivial benchmark should be captured in a blog-style draft under `blog/`. These drafts are the working memory for future write-ups.
 
-- **File naming:** `blog/blog-<topic>-draft.md` (e.g. `blog/blog-rook-ceph-draft.md`, `blog/blog-cert-manager-draft.md`). One file per topic, appended over time.
+- **File naming:** `blog/blog-<topic>-draft.md` (e.g. `blog/blog-rook-ceph-draft.md`, `blog/blog-truenas-https-draft.md`). One file per topic, appended over time.
 - **If a relevant draft exists:** update it. Add new sections rather than rewriting old ones, so the chronology survives.
 - **If no relevant draft exists:** create one. Lead with a one-paragraph framing, then the technical content.
 - **What to capture:**
