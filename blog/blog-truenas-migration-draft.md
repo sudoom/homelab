@@ -5917,3 +5917,19 @@ Catalog updates offered at the same time, read from the `truenas/apps` commits:
 | paperless | 1.6.101 → 1.7.0 | 3.6.2 → 3.6.3 |
 
 The first three only move to catalog library 2.4.0 and rename a list item in the form. Paperless also moves its Postgres and Redis settings, which needed a role change: `blog/blog-paperless-draft.md`, 2026-12-30.
+
+## 2026-12-30 — 25.10.9 → 25.10.10
+
+The operator ran the update with a reboot. The cluster-side watcher (exporter through the apiserver proxy, Velero BSL, restart counts, every ~15 s) started after the box had already gone down, so the start time comes from Loki:
+
+| time (UTC) | evidence |
+|---|---|
+| 12:21:27 | first Loki `failed to flush` (garage) |
+| 12:23:33 | watcher starts: exporter down, Velero BSL `Unavailable` |
+| 12:24:36 | exporter answers again |
+| 12:25:01 | last Loki flush error |
+| 12:25:54 | Velero BSL `Available` |
+
+About 3 minutes, the same as 25.10.8 and 25.10.9. Restart counts in immich, media and keepers did not move (0/2/1), no pod in the cluster was failing and every ArgoCD app stayed Synced/Healthy. The exporter's `truenas_update_available` went to 0.
+
+After the app updates the operator ran the playbook with the new paperless role (commit `1603378`): `ok=87 changed=0 failed=0 skipped=79`, "Converged". That run also shows paperless is on catalog 1.7.0 or later, because the role stops on the older settings layout. At 12:32Z all six `*.homelab.sudops.pl` names answered with a valid certificate (paperless, garage and truenas 302, syncthing 200, s3 403 for an anonymous request, traefik 401) and the BSL had validated at 12:31:53Z.

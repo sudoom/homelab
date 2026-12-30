@@ -595,3 +595,5 @@ Checked with the role's paperless tasks run against a stub `midclt`:
 | live config in the old layout | stops at the guard, no `app.update` |
 
 Pins moved to garage 1.3.3, syncthing 1.3.28, paperless 1.7.0 and traefik 1.0.50.
+
+Outcome, same day: the app was updated from the Apps screen, then the playbook with the new role (commit `1603378`) finished `changed=0 failed=0`. The live config therefore has `postgres.password` in the new place and matches what the role declares, Postgres 18 included.
