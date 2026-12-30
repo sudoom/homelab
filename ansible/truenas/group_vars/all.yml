@@ -465,7 +465,7 @@ truenas_ntp_servers:
 truenas_garage:
   app_name: garage
   train: community
-  version: "1.3.1"          # garage v2.6.0; the catalog keeps only its newest version (trap 5)
+  version: "1.3.3"          # garage v2.6.0; the catalog keeps only its newest version (trap 5)
   region: garage
   replication_factor: 1     # single node; this is a backup target, not a cluster
   run_as_uid: 568           # the TrueNAS apps account
@@ -630,7 +630,7 @@ truenas_node_exporter:
 truenas_syncthing:
   app_name: syncthing
   train: stable
-  version: "1.3.26"          # Syncthing 2.2.0; the catalog keeps only its newest version (trap 5)
+  version: "1.3.28"          # Syncthing 2.2.0; the catalog keeps only its newest version (trap 5)
   bind_ip: 0.0.0.0           # see BIND ADDRESS -- 192.168.1.25 is not in app.ip_choices
   ports:
     web: 8384                # the Syncthing default, not the app's 20910
@@ -660,7 +660,7 @@ truenas_syncthing:
 # admin_password are `immutable: true` in the catalog schema). The role sends
 # them at create time and never on an update; the password lives in the vault
 # as truenas_paperless_admin_password and a later change is made in paperless.
-# db_password, redis_password and secret_key are generated on the box at create
+# The Postgres and Redis passwords and secret_key are generated on the box at create
 # time (garage pattern) and carried through updates by the live config.
 #
 # AI SETTINGS ARE SET HERE AND NEVER IN THE ADMIN UI: a value in paperless's
@@ -675,7 +675,7 @@ truenas_paperless:
   app_name: paperless
   catalog_app: paperless-ngx
   train: community
-  version: "1.6.101"         # paperless-ngx 3.6.2; the catalog keeps only its newest version, so a fresh create needs the current one
+  version: "1.7.0"           # paperless-ngx 3.6.3; the catalog keeps only its newest version, so a fresh create needs the current one
   admin_user: admin
   admin_mail: paperless@homelab.sudops.pl   # required by the schema; no mail is sent
   # The image's own paperless uid/gid, NOT the apps account (568). The catalog
@@ -778,7 +778,7 @@ truenas_paperless_additional_envs: "{{ truenas_paperless.envs + (truenas_paperle
 truenas_traefik:
   app_name: traefik
   train: community
-  version: "1.0.48"          # Traefik v3.8.3; the catalog keeps only its newest version (trap 5), so bump before a fresh create
+  version: "1.0.50"          # Traefik v3.8.3; the catalog keeps only its newest version (trap 5), so bump before a fresh create
   run_as_uid: 568            # the catalog's minimum; reads the 0644 routing file, owns the acme dataset
   run_as_gid: 568
   ports:

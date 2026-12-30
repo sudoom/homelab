@@ -569,3 +569,29 @@ The repo-level `CLAUDE.md` and the README TODO list were trimmed on 2026-11-20. 
 **paperless-ngx on TrueNAS**
 
 - Live since 2026-11-06 at `https://paperless.homelab.sudops.pl` (plain `http://192.168.1.25:30070` stays as a fallback) (paperless 3.4.2, catalog 1.6.79, run_as 1000): datasets, 6-hourly snapshots, the 04:15 export with its `.prom` file, both Cloud Sync legs (Synology, Storage Box), the `TrueNASPaperlessExportStale` alert and `bin/paperless-costs` are in place, and the restore test passed (`tests/paperless-restore/`, 5/5 documents, identical checksums). AI on since 2026-11-06 (Ollama `gemma4:26b` + `bge-m3` on the Mac mini, reached through `macmini/ollama-think-proxy` on `:11435`, which forces `think: false` because paperless 3.4.2 cannot: Polish suggestions in about 5 s instead of 20; document chat answers with sources). Phone-photo PDFs OCR in full since 2026-11-07 with Sauvola thresholding (`PAPERLESS_OCR_USER_ARGS`, 48 → 173 words on the test page).
+
+## 2026-12-30 — catalog 1.7.0 moves the Postgres and Redis settings
+
+`truenas/apps` commit `31d450a48` gives Postgres and Redis their own sections and adds Postgres 19 as a choice and as the default for new installs. Its migration `deps_sections_migration` rewrites an existing app's values:
+
+| before | after |
+|---|---|
+| `paperless.postgres_image_selector` | `postgres.image_selector` |
+| `paperless.db_password` | `postgres.password` |
+| `storage.postgres_data` | `postgres.data` |
+| `paperless.redis_password` | `redis.password` |
+
+The migration carries the selector over, so this app stays on Postgres 18. Going to 19 is a one-way database upgrade and a separate decision. The Postgres data directory layout (`/var/lib/postgresql/<major>/docker`) is the same in library 2.4.0. Paperless itself goes 3.6.2 → 3.6.3, bug fixes only.
+
+The role read the password from the old place, so against 1.7.0 it would have stopped at its own guard ("live config has no db_password") without touching the app. It now declares the new layout. The update sends the live `postgres` dict merged with the declared one, because `app.update` merges only top-level keys and a bare declared dict would drop the generated password. `redis` holds nothing the role declares, so it is not sent. The guard checks `postgres.password`, so the new role refuses an app older than 1.7.0: update the app from the Apps screen first, then run the playbook.
+
+Checked with the role's paperless tasks run against a stub `midclt`:
+
+| case | result |
+|---|---|
+| app absent | `app.create` with three 64-character secrets in the new places |
+| live config matches | no `app.update` |
+| live memory limit differs | `app.update` that keeps the live Postgres password and secret key |
+| live config in the old layout | stops at the guard, no `app.update` |
+
+Pins moved to garage 1.3.3, syncthing 1.3.28, paperless 1.7.0 and traefik 1.0.50.

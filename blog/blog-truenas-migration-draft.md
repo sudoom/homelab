@@ -5894,3 +5894,26 @@ Sequence, with the cluster-side watcher running from 10:42:48Z:
 The new UI logs in with an admin token in the browser. The old UI sat behind htpasswd and kept the token server-side. This is not a network widening (port 30190 was already published on all interfaces, and Traefik puts TLS in front of it), but the master `admin_token` is now something a person types; a scoped token from `/v2/CreateAdminToken` is the alternative.
 
 Rollback, if ever needed: Apps → garage → Roll Back to 1.2.18 (the stored 1.2.18 values still carry the web settings), then revert `fe4aa69` and re-run the playbook. A fresh create at 1.2.18 is impossible: the catalog keeps only its newest version.
+
+## 2026-12-30 — 25.10.10 and four catalog app updates: what applies here
+
+The exporter reports 25.10.10 offered and downloaded, with no Cloud Sync task running and all four last runs successful. Released 2026-12-22. The version notes list no pre-update actions and no known issues; the forum thread has 10 replies, two of them clean upgrades and no problem reports.
+
+| change | applies? |
+|---|---|
+| Samba CVE-2026-125632, anonymous read of up to 8 KiB of server memory through the svcctl RPC service | yes, the Time Machine shares |
+| Samba CVE-2026-135115, local unprivileged user to SYSTEM over local RPC sockets | needs a local user; the worst case is an AD domain controller, which this box is not |
+| kernel 6.12.120 → 6.12.122, including CVE-2026-143152 (TCP segments coalesced after a FIN, reachable by any network peer) | yes |
+| `txg_sync_thread` busy loop while a pool is suspended | only if `tank` suspends |
+| Enterprise HA disk reservations, NVMe reservations, Failover form | no |
+
+Catalog updates offered at the same time, read from the `truenas/apps` commits:
+
+| app | catalog | upstream |
+|---|---|---|
+| garage | 1.3.1 → 1.3.3 | v2.6.0, unchanged |
+| syncthing | 1.3.26 → 1.3.28 | 2.2.0, unchanged |
+| traefik | 1.0.48 → 1.0.50 | v3.8.3, unchanged |
+| paperless | 1.6.101 → 1.7.0 | 3.6.2 → 3.6.3 |
+
+The first three only move to catalog library 2.4.0 and rename a list item in the form. Paperless also moves its Postgres and Redis settings, which needed a role change: `blog/blog-paperless-draft.md`, 2026-12-30.

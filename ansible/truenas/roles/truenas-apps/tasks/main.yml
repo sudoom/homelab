@@ -762,8 +762,10 @@
   ansible.builtin.set_fact:
     _pl_values:
       TZ: "{{ truenas_timezone }}"
+      postgres:
+        image_selector: postgres_18_image
+        data: { type: host_path, host_path_config: { path: "{{ truenas_paperless.paths.postgres }}", auto_permissions: true } }
       paperless:
-        postgres_image_selector: postgres_18_image
         admin_user: "{{ truenas_paperless.admin_user }}"
         admin_mail: "{{ truenas_paperless.admin_mail }}"
         admin_password: "{{ truenas_paperless_admin_password | default('') if _pl_pw_ok | bool else '' }}"
@@ -779,7 +781,6 @@
         data: { type: host_path, host_path_config: { path: "{{ truenas_paperless.paths.data }}" } }
         media: { type: host_path, host_path_config: { path: "{{ truenas_paperless.paths.media }}" } }
         consume: { type: host_path, host_path_config: { path: "{{ truenas_paperless.paths.consume }}" } }
-        postgres_data: { type: host_path, host_path_config: { path: "{{ truenas_paperless.paths.postgres }}", auto_permissions: true } }
         additional_storage:
           - { type: host_path, mount_path: "{{ truenas_paperless.container_paths.export }}", host_path_config: { path: "{{ truenas_paperless.paths.export }}" } }
       resources:
@@ -806,7 +807,7 @@
     argv: [openssl, rand, -hex, "32"]
   register: truenas_pl_secrets
   changed_when: false
-  loop: [db_password, redis_password, secret_key]
+  loop: [postgres password, redis password, secret_key]
   loop_control:
     label: "{{ item }}"
   when:
@@ -829,7 +830,11 @@
       catalog_app: "{{ truenas_paperless.catalog_app }}"
       train: "{{ truenas_paperless.train }}"
       version: "{{ truenas_paperless.version }}"
-      values: "{{ _pl_values | combine({'paperless': _pl_values.paperless | combine({'db_password': _sec[0], 'redis_password': _sec[1], 'secret_key': _sec[2]})}) }}"
+      values: "{{ _pl_values | combine(_generated, recursive=true) }}"
+    _generated:
+      postgres: { password: "{{ _sec[0] }}" }
+      redis: { password: "{{ _sec[1] }}" }
+      paperless: { secret_key: "{{ _sec[2] }}" }
   when:
     - not (_pl_exists | bool)
     - _pl_pw_ok | bool
@@ -858,27 +863,28 @@
   register: truenas_pl_live
   changed_when: false
   check_mode: false
-  no_log: true       # carries db_password, redis_password, secret_key, admin_password
+  no_log: true       # carries the postgres and redis passwords, secret_key, admin_password
   when: _pl_exists | bool
 
 # Signatures over what this role declares, projected the same way on both sides
 # (app.config merges schema defaults and ix_* keys in, so a whole-dict compare
 # would drift every run). admin_* are not part of it: first-install only.
 #
-# The update sends TZ, run_as, network, storage, resources and `paperless` =
-# the LIVE paperless dict combined with the declared one minus the six keys
-# that must not be sent: db_password, redis_password, secret_key (generated;
-# the live dict carries them through, since app.update merges top-level keys)
-# and admin_user, admin_mail, admin_password (immutable). The whole live config
-# is never echoed.
-# An existing app whose live paperless dict has no db_password would be updated
-# into one that cannot reach its own database; refuse, loudly, instead.
-- name: Refuse to update a paperless app whose live config lacks db_password
+# The update sends TZ, run_as, network, storage, resources, `postgres` = the
+# LIVE postgres dict combined with the declared one, and `paperless` = the LIVE
+# paperless dict combined with the declared one minus secret_key (generated)
+# and admin_user, admin_mail, admin_password (immutable). app.update merges
+# top-level keys, so the live dicts carry the generated secrets through and
+# `redis` is left out. The whole live config is never echoed.
+# An existing app whose live postgres dict has no password would be updated
+# into one that cannot reach its own database; refuse, loudly, instead. A
+# catalog version below 1.7.0 keeps it in paperless.db_password and stops here.
+- name: Refuse to update a paperless app whose live config lacks postgres.password
   ansible.builtin.fail:
-    msg: "paperless app exists but its live config has no db_password; refusing to app.update (it could blank the generated secrets). Inspect with: midclt call app.config paperless"
+    msg: "paperless app exists but its live config has no postgres.password; refusing to app.update (it could blank the generated secrets). Catalog versions below 1.7.0 keep it elsewhere: update the app from the Apps screen first"
   when:
     - _pl_exists | bool
-    - ((truenas_pl_live.stdout | from_json).paperless.db_password | default('', true)) | length == 0
+    - (((truenas_pl_live.stdout | from_json).postgres | default({}, true)).password | default('', true)) | length == 0
   # No no_log here on purpose: on a fail task it censors msg, and this message
   # carries no secret. Ansible prints a skipped task's condition as text, never
   # its evaluated value, so the live config is not shown either way.
@@ -895,7 +901,7 @@
   vars:
     _l: "{{ truenas_pl_live.stdout | from_json }}"
     _v: "{{ _pl_values }}"
-    _skip: [db_password, redis_password, secret_key, admin_user, admin_mail, admin_password]
+    _skip: [secret_key, admin_user, admin_mail, admin_password]
     _decl: "{{ _v.paperless | dict2items | rejectattr('key', 'in', _skip) | items2dict }}"
     _upd:
       TZ: "{{ _v.TZ }}"
@@ -903,8 +909,10 @@
       network: "{{ _v.network }}"
       storage: "{{ _v.storage }}"
       resources: "{{ _v.resources }}"
-      paperless: "{{ _l.paperless | default({}, true) | combine(_decl) }}"
+      postgres: "{{ _lpg | combine(_v.postgres) }}"
+      paperless: "{{ _lp | combine(_decl) }}"
     _lp: "{{ _l.paperless | default({}, true) }}"
+    _lpg: "{{ _l.postgres | default({}, true) }}"
     _le: "{{ _lp.additional_envs | default([], true) }}"
     _ve: "{{ _v.paperless.additional_envs }}"
     _want_sig:
@@ -913,31 +921,31 @@
       - "{{ _v.storage.data.host_path_config.path }}"
       - "{{ _v.storage.media.host_path_config.path }}"
       - "{{ _v.storage.consume.host_path_config.path }}"
-      - "{{ _v.storage.postgres_data.host_path_config.path }}"
+      - "{{ _v.postgres.data.host_path_config.path }}"
       - "{{ _v.storage.additional_storage | map(attribute='mount_path') | join(',') }}>{{ _v.storage.additional_storage | map(attribute='host_path_config.path') | join(',') }}"
       - "{{ _ve | map(attribute='name') | join(',') }}={{ _ve | map(attribute='value') | join(',') }}"
       - "{{ _v.paperless.enable_trash | string }}:{{ _v.paperless.enable_tika_gotenberg | string }}"
-      - "{{ _v.paperless.postgres_image_selector }}"
+      - "{{ _v.postgres.image_selector }}"
       - "{{ _v.TZ }}"
       - "{{ _v.resources.limits.cpus | string }}:{{ _v.resources.limits.memory | string }}"
-      - "{{ _v.storage.postgres_data.host_path_config.auto_permissions | string }}"
+      - "{{ _v.postgres.data.host_path_config.auto_permissions | string }}"
     _live_sig:
       - "{{ _l.run_as.user | default('') | string }}:{{ _l.run_as.group | default('') | string }}"
       - "{{ _l.network.web_port.port_number | default('') | string }}={{ _l.network.web_port.host_ips | default([], true) | sort | join(',') }}"
       - "{{ _l.storage.data.host_path_config.path | default('') }}"
       - "{{ _l.storage.media.host_path_config.path | default('') }}"
       - "{{ _l.storage.consume.host_path_config.path | default('') }}"
-      - "{{ _l.storage.postgres_data.host_path_config.path | default('') }}"
+      - "{{ _lpg.data.host_path_config.path | default('') }}"
       - "{{ _l.storage.additional_storage | default([], true) | map(attribute='mount_path') | join(',') }}>{{ _l.storage.additional_storage | default([], true) | map(attribute='host_path_config.path') | join(',') }}"
       - "{{ _le | map(attribute='name') | join(',') }}={{ _le | map(attribute='value') | join(',') }}"
       - "{{ _lp.enable_trash | default(false, true) | string }}:{{ _lp.enable_tika_gotenberg | default(false, true) | string }}"
-      - "{{ _lp.postgres_image_selector | default('') }}"
+      - "{{ _lpg.image_selector | default('') }}"
       - "{{ _l.TZ | default('') }}"
       - "{{ _l.resources.limits.cpus | default('') | string }}:{{ _l.resources.limits.memory | default('') | string }}"
-      - "{{ _l.storage.postgres_data.host_path_config.auto_permissions | default(false, true) | string }}"
+      - "{{ _lpg.data.host_path_config.auto_permissions | default(false, true) | string }}"
   when:
     - _pl_exists | bool
-    - ((_l.paperless.db_password | default('', true)) | length) > 0
+    - ((_lpg.password | default('', true)) | length) > 0
     - _live_sig != _want_sig
   no_log: true       # the payload carries the live secrets
   register: truenas_pl_update

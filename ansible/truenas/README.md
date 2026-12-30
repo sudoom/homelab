@@ -476,7 +476,7 @@ button, not by hand.
 
 ## Paperless
 
-paperless-ngx 3.5.1 as the community-train catalog app `paperless-ngx` (app `paperless`, catalog version `1.6.85`; the catalog offers only its newest version, so bump the pin before a fresh create),
+paperless-ngx 3.6.3 as the community-train catalog app `paperless-ngx` (app `paperless`, catalog version `1.7.0`; the catalog offers only its newest version, so bump the pin before a fresh create),
 declared in `truenas_paperless` (`group_vars/all.yml`) and deployed by `roles/truenas-apps`. Design record and
 chronology: `blog/blog-paperless-draft.md`.
 
@@ -491,14 +491,16 @@ chronology: `blog/blog-paperless-draft.md`.
 | OCR / dates | `PAPERLESS_OCR_LANGUAGES=pol`, `PAPERLESS_OCR_LANGUAGE=pol+eng`; `PAPERLESS_OCR_USER_ARGS={"tesseract_thresholding": 2}` (Sauvola binarisation: the default global threshold lost almost all text on phone photos with uneven light, 48 words against 173 on the same page); `PAPERLESS_OCR_CLEAN=none`; OCR mode stays the default `auto`; `PAPERLESS_DATE_PARSER_LANGUAGES=pl+en`; Actions -> Reprocess re-OCRs documents consumed before; `PAPERLESS_SEARCH_LANGUAGE` stays unset (no Polish stemmer; a bad value fails startup) |
 | File layout | `PAPERLESS_FILENAME_FORMAT` is `!unsafe` so Ansible does not render paperless's own `{{ ... }}` placeholders |
 
-- **Secrets.** `db_password`, `redis_password` and `secret_key` are generated on the box at create time (garage
+- **Secrets.** `postgres.password`, `redis.password` and `paperless.secret_key` are generated on the box at create time (garage
   pattern) and never stored. The admin password is the vault variable `truenas_paperless_admin_password`
   (`vars/vault.yml.example`). **It is first-install only**: `admin_user`, `admin_mail` and `admin_password` are
   immutable in the catalog schema, the update path never sends them, and a later password change happens in paperless.
   If the vault lacks the variable and the app is absent, the role skips the create and says so on every run.
 - **Reconcile.** The role compares run_as, port, every storage path, the environment and the trash/Tika/Postgres
-  values against `app.config`; on drift it sends `app.update` with the live `paperless` dict merged with the declared
-  one minus the six keys above, so the generated secrets survive. A failure shows its reason through `core.get_jobs`.
+  values against `app.config`; on drift it sends `app.update` with the live `postgres` and `paperless` dicts merged
+  with the declared ones, minus `secret_key` and the three admin keys, so the generated secrets survive. Catalog 1.7.0
+  moved the Postgres and Redis settings into their own sections; against an older app the role stops at "Refuse to
+  update a paperless app", so update the app from the Apps screen first. A failure shows its reason through `core.get_jobs`.
 - **AI is environment-only.** `truenas_paperless_ai_enabled` (`true` since 2026-11-06) adds the seven `PAPERLESS_AI_*`
   settings (Ollama on `192.168.1.3`). Prerequisites on the Mac mini, by hand: `launchctl setenv OLLAMA_HOST
   0.0.0.0:11434` and an Ollama restart (it listens on localhost otherwise), `ollama pull gemma4:26b` and `ollama pull
