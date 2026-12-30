@@ -1476,3 +1476,18 @@ ML downloaded `ViT-B-32__openai` from revision `main` into its `/cache` emptyDir
 Rollback after this point has a cost the plan did not state: restoring the pre-v4 snapshot loses the database rows of anything uploaded after 09:54Z, while the files stay on NFS. The snapshot path ends with the restore-point cleanup on or after 2026-12-29; after that only the R2 base `immich-postgres-prev4-r2-20261222` remains, until the 23-day R2 retention expires it around 2027-01-14.
 
 Left open (README TODO "Immich v4 follow-ups"): delete the pre-v4 restore points after 2026-12-29; ML model revision `v2` with a full Smart Search re-run; the ML model cache on a PVC.
+
+## 2026-12-30 — restore points deleted
+
+Eight days after the v4 cutover the pre-v4 restore points went. Checks first: all Immich pods running for 8 days without a restart, `immich-postgres` 2/2 with `ContinuousArchiving=True`, the seven daily snapshots 12-24 to 12-30 complete, a v4 R2 base backup from 12-27 complete, and no PVC sourced from the old snapshots. A v4 backup has not been restored as a test.
+
+```bash
+oc -n immich delete backups.postgresql.cnpg.io immich-postgres-prev4-20261222 immich-postgres-prev4-r2-20261222 immich-postgres-prev3-20260706
+oc -n immich delete volumesnapshot immich-postgres-prev4-20261222 immich-postgres-prev3-20260706
+```
+
+The July pre-v3 snapshot was found on the way. It was meant to stay 7 days, but the retention CronJob only prunes backups that a ScheduledBackup created, so it stayed for almost six months.
+
+Both snapshot classes delete their content, so the RBD snapshots go with the objects. Deleting the R2 `Backup` object removes only the cluster's record: the base backup `20261222T080654` stays in R2 until the 23-day retention expires it around 2027-01-14, and until then it is the last way back to the pre-v4 database.
+
+`tests/immich-v4-upgrade/` is deleted too; `git show 1603378:tests/immich-v4-upgrade/README.md` still has it.

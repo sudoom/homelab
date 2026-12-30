@@ -33,7 +33,7 @@ Both objects must go. The `VolumeSnapshot`'s `ownerReference` is the **Cluster**
 |---|---|
 | Ships inert | `dryRun: true` — logs what it would delete, deletes nothing |
 | Cannot touch non-CNPG snapshots | Label-scoped to `cnpg.io/cluster` |
-| Cannot touch manual or restore-drill backups | Requires `cnpg.io/scheduled-backup`, which only ScheduledBackup-created Backups carry. This is what protects artefacts like `immich-postgres-prev3-20260706` from the July restore drill |
+| Cannot touch manual or restore-drill backups | Requires `cnpg.io/scheduled-backup`, which only ScheduledBackup-created Backups carry. Manual restore points therefore stay until someone deletes them: `immich-postgres-prev3-20260706` was meant to be kept 7 days and was removed by hand on 2026-12-30 |
 | Cannot empty the set | The floor is unconditional. If backups stop being created, everything ages past `maxAgeDays` and an age-only rule would delete every local restore point; with the floor, pruning simply stops |
 | Cannot reach beyond the three target namespaces | No ClusterRole. One Role + RoleBinding per entry in `values.clusters` |
 | Cannot create or modify anything | Verbs are `get`, `list`, `delete` only |
