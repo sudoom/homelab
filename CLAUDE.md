@@ -103,7 +103,7 @@ Which operator comes from which catalog, the okderators build chain, OLM v1 and 
 
 Rook v1.21.1 (since 2026-11-06) managing Ceph Tentacle 20.2.5 (since 2026-11-09) on three NVMe OSDs (`osd.0-2`, one per node, failure domain `host`). Upgrade runbook `tests/rook-ceph-upgrade/README.md`, record `blog/blog-rook-ceph-draft.md`. Open items are in README TODO "OKD 5.0 follow-ups" (2). CSI keys stay `aes` by design; four `AUTH_INSECURE_*` health checks are muted (`muteHealthWarning` in the cluster chart's `values.yaml`) and still show as `(MUTED, STICKY)` in `ceph health detail`, the CephCluster status and the dashboard. **Standing health is Ceph HEALTH_WARN from `BLUESTORE_SLOW_OP_ALERT` only (known-benign); `AUTH_INSECURE_SERVICE_KEY_TYPE` / `AUTH_INSECURE_SERVICE_TICKETS` (HEALTH_ERR) would be new and real.** Two
 pools: `nvme-replicated` (RBD, StorageClass `ceph-nvme-block`) and `.mgr`. There is no HDD tier, CephFS or in-cluster
-object store: RWX is the NFS classes (`nfs-csi`, `nfs-truenas-*`), S3 is garage on TrueNAS.
+object store: RWX is NFS (static PVs on TrueNAS; the `nfs-csi` class is the old Synology), S3 is garage on TrueNAS.
 Charts: operator `components/operators/rook-ceph/`, cluster `components/storage/rook-ceph-cluster/` (OSD devices,
 pools and CRUSH live in its `values.yaml`).
 

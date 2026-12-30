@@ -4254,3 +4254,20 @@ The repo-level `CLAUDE.md` and the README TODO list were trimmed on 2026-11-20. 
 - Filed locally at `bugs/upstream-rook-csi-enable-host-network-not-propagated.md`.
 - The workaround chart from commit `345cb1b`, which SSA-patched `controllerPlugin.hostNetwork: true` onto the Driver CR, was retired with the Rook v1.20 hop: the `ceph-csi-drivers` values in `components/operators/rook-ceph/values.yaml` now set `drivers.rbd.controllerPlugin.hostNetwork: true`, and Rook v1.20+ no longer writes the Driver CR, so this report concerns Rook v1.19 only.
 - On 2026-11-21 the operator dropped the item from the README TODO: the cluster runs Rook v1.21.1, so a report about Rook v1.19 has no consumer here. The `bugs/` draft stays as it is, unfiled.
+
+## 2026-12-30 — unused storage charts and classes removed from the repo
+
+A comparison of `components/` with the rendered root app and the live ArgoCD applications: 53 component directories, 51 enabled, and ArgoCD runs exactly those 51 plus `root-app`. Removed after the operator's decision:
+
+| removed | state before |
+|---|---|
+| `components/storage/ceph-object-store/` | disabled since the RGW retirement of 2026-09-07; S3 is garage on TrueNAS |
+| `objectBucket` values and template in `rook-ceph-cluster` (`ceph-bucket`, `ceph-bucket-retain`) | `enabled: false`; no ObjectBucketClaim or CephObjectStore in the cluster |
+| `components/cluster-config/ceph-network-attachments/` | disabled since 2026-05-14; the CephCluster is on `provider: host` and no NAD exists in `rook-ceph` |
+| StorageClasses `nfs-truenas-{media,immich,keepers}` in `nfs-csi` | live, with no PVC or PV; the TrueNAS mounts are static PVs with no class |
+
+The `ceph-shim` macvlan and its `/25` route are in the `nmstate-nncp` chart and are not touched. Rendering before and after: `root-app` and `rook-ceph-cluster` identical, `nfs-csi` loses the three classes and nothing else. ArgoCD prunes the classes on sync.
+
+To bring one of these back: `git show a4bd0b0:<path>`.
+
+Found in the same pass and left alone: Grafana's 1Gi `grafana-pvc` is requested in the Grafana CR, but the deployment mounts an `emptyDir` as `grafana-data`, so the volume is unused and UI-only changes do not survive a pod restart.

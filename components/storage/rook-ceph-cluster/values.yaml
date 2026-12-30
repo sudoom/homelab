@@ -282,21 +282,6 @@ mgrServiceMonitor:
 clusterUtilizationAlert:
   enabled: true
 
-# The `ceph-bucket` StorageClasses for ObjectBucketClaims. Parked since the
-# CephObjectStore was retired 2026-09-07 (S3 is garage on TrueNAS now). Enable
-# only together with components/storage/ceph-object-store, never alone: a
-# bucket class pointing at no object store accepts claims and then fails them.
-objectBucket:
-  enabled: false
-  storageClassName: ceph-bucket
-  # Secondary SC for buckets that must outlive their OBC (CNPG backups,
-  # OADP). reclaimPolicy: Retain is hard-coded in the template; empty
-  # string here skips the extra StorageClass.
-  retainStorageClassName: ceph-bucket-retain
-  objectStoreName: ceph-objectstore
-  objectStoreNamespace: rook-ceph
-  reclaimPolicy: Delete
-
 # Bootstrap Job that adds Ceph's built-in RBD trash purge schedule (mgr
 # scheduler, not a CronJob). Idempotent: skips if `every <interval>` is
 # already present for the pool, or replaces with the configured interval
